@@ -385,7 +385,10 @@ static void uxControlsRegression(HWND hwnd){
     storage::writeAtomic(L"ux-editor-controls.png",encodePng(*paintBuffer));
     auto hasHit=[](int id){return std::any_of(hits.begin(),hits.end(),[=](const Hit& h){return h.id==id;});};
     check(!hasHit(164)&&hasHit(rotateToolCommand)&&hasHit(162)&&hasHit(163),"toolbar keeps direct and 90-degree rotation without angle button");
+    const int nativeHeight=wh;wh=600;scrollTools({30,300},10000);
+    dc=GetDC(hwnd);paint(dc);ReleaseDC(hwnd,dc);
     check(hasHit(323)&&hasHit(328),"V and Ni fill the two remaining element slots");
+    wh=nativeHeight;scrollTools({30,300},-10000);dc=GetDC(hwnd);paint(dc);ReleaseDC(hwnd,dc);
     command(323);check(element==23,"V button selects vanadium");
     command(328);check(element==28,"Ni button selects nickel");
     check(beginToolHold(207,{40,280}),"ring button supports long press");

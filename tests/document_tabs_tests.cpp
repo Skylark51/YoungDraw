@@ -1821,7 +1821,7 @@ int main(int argc,char** argv){
             check(GetMenuState(GetSubMenu(layoutMenu,4),190,MF_BYCOMMAND)!=UINT(-1)&&GetMenuState(GetSubMenu(layoutMenu,3),190,MF_BYCOMMAND)==UINT(-1),"alignment commands belong only to object alignment submenu");
             for(int id:{121,127,140,143,144,145,146,147,149,169})check(!present(id),"mechanism tools are consolidated into independent editor");
             for(auto& action:hits)check(!helpText(action.id).empty(),"every visible main button has help");
-            for(int id:{100,101,102,104,105,107,125,arrowColorCommand,155,156,170,160,161,162,163,164,rotateToolCommand}){
+            for(int id:{100,101,102,104,105,107,125,arrowColorCommand,155,156,170,160,161,162,163,rotateToolCommand}){
                 check(present(id)&&hit(id).Y==hit(100).Y&&hit(id).Width==44&&hit(id).GetBottom()<89,"icon toolbar fits one row above document tabs");
                 check(!helpText(id).empty(),"each toolbar icon has Korean help");
             }
@@ -1829,8 +1829,9 @@ int main(int argc,char** argv){
             check(hit(156).X==hit(155).X+48,"text palette is immediately right of atom palette");
             check(present(copyPngCommand)&&hit(copyPngCommand).X==hit(bondAnimationCommand).X+48&&!helpText(copyPngCommand).empty(),"transparent PNG copy icon appears next to GIF in the top toolbar");
             check(hit(162).X==hit(rotateToolCommand).X+48&&hit(163).X==hit(162).X+48&&
-                  hit(164).X==hit(163).X+48,"direct, 90-degree and numeric rotation share one toolbar group");
-            check(hit(bondAnimationCommand).Width==hit(164).Width&&hit(bondAnimationCommand).Height==hit(164).Height,
+                  !present(164),"direct and 90-degree rotation remain grouped without the numeric angle button");
+            check(GetMenuState(GetSubMenu(GetMenu(hwnd),1),164,MF_BYCOMMAND)!=UINT(-1),"numeric rotation stays available in the edit menu");
+            check(hit(bondAnimationCommand).Width==hit(163).Width&&hit(bondAnimationCommand).Height==hit(163).Height,
                   "GIF and rotation controls use the same icon size");
             const int fullWidth=ww;
             ww=740;repaint();
