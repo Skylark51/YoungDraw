@@ -213,11 +213,11 @@ void icon(Graphics& g,int id,RectF box,Color color){
 const std::vector<std::wstring> toolNames={L"선택·이동 [Esc / Space]",L"결합 · 1 / 2 / 3 [x]",L"이중 결합",L"삼중 결합",L"쐐기 결합",L"해시 결합",L"5각 고리",L"6각 고리",L"벤젠 [a]",L"지우개 · 드래그: 범위 삭제",L"반응 화살표 [e]",L"전자쌍 이동 화살표",L"단전자 이동 화살표",L"텍스트 [t] · 클릭하여 입력",L"이미지 삽입",L"직선 [l]",L"공명 화살표 ↔ [r]",L"공명 결합 (실선+파선)",L"오비탈 · 드래그: 방향·크기",L"상호작용 점선",L"점선 단일 결합",L"직접 회전 · 드래그"};
 void toolButton(Graphics& g,int id,RectF r,bool active){
     hits.push_back({id,r});bool hovered=r.Contains(float(mouse.x),float(mouse.y));appearance::rounded(g,r,7,active?accent:hovered?appearance::palette().hover:appearance::palette().raised);
-    std::wstring key=id==200?L"Esc / Space":id==201?L"1  2  3":id==208?L"a":id==210?L"e ▾":id==213?L"t":id==215?L"l":id==216?L"r":id==217?L"공명 ▾":id==218?L"오비탈 ▾":id==219?L"오비탈 옵션":id==dottedBondCommand?L"점선 ▾":id==interactionToolCommand?L"점선":L"";
+    std::wstring key=id==200?L"Esc / Space":id==201?L"1  2  3":id==207?L"고리 ▾":id==208?L"a":id==210?L"e ▾":id==213?L"t":id==214?L"이미지 삽입":id==215?L"l":id==216?L"r":id==217?L"공명 ▾":id==218?L"오비탈 ▾":id==219?L"오비탈 옵션":id==dottedBondCommand?L"점선 ▾":id==interactionToolCommand?L"점선":L"";
     icon(g,id,{r.X+10,r.Y+1,r.Width-20,23},active?appearance::palette().onAccent:ink);
     if(!key.empty()){
         RectF strip{r.X+2,r.Y+r.Height-18,r.Width-4,18};
-        ui::drawLabel(g,key,strip,id==200?10.f:id==218||id==219?12.f:13.f,active?appearance::palette().onAccent:appearance::palette().muted,true,true);
+        ui::drawLabel(g,key,strip,id==200?10.f:id==214?11.f:id==218||id==219?12.f:13.f,active?appearance::palette().onAccent:appearance::palette().muted,true,true);
     }
 }
 void button(Graphics& g,int id,std::wstring label,RectF r,bool active){
@@ -280,6 +280,7 @@ std::wstring helpText(int id){
     if(id==rotateToolCommand)return L"직접 회전\n부분 선택 후 드래그: 선택한 원자·결합만 회전. 선택 없이 구조를 잡아 드래그: 분자 전체 회전. Shift: 15° 단위, Esc: 취소, Space: 선택 도구.";
     if(id==155)return L"원자 색상표\n원자를 선택한 뒤 색상표에서 색을 고르면 선택한 원자의 색을 바꿉니다. 여러 원자를 한 번에 변경할 수 있습니다. Ctrl+Z: 되돌리기.";
     if(id==218)return L"오비탈\n클릭: 그리기 · 길게 누르기 또는 우클릭: 종류·색상";
+    if(id==207)return L"고리 템플릿\n클릭: 6각 고리 그리기 · 길게 누르기 또는 우클릭: 3·4·5·6·7각 고리, 벤젠, 의자형 선택";
     if(id==219)return L"오비탈 설정\ns·p·d·혼성 로브 / 흑백 위상·윤곽선·청색/적색 위상을 선택합니다.";if(id==182||id==183)return L"작업별 도구\n메커니즘과 그래프의 추가·편집·배치·예제를 각각 한곳에서 찾습니다.";if(id==175)return L"작업 도구 표시\n레이어 잠금 대신 메커니즘·그래프·구조 작업 도구를 표시합니다.";if(id==176)return L"레이어 관리 표시\n이미지·그래프 레이어의 잠금과 편집 대상을 관리합니다.";if(id>=177&&id<=181)return L"이미지·그래프 레이어\n레이어를 잠그면 그림은 유지하면서 클릭·텍스트 편집·드래그·삭제를 막습니다. 이미지만 편집 / 그래프만 편집으로 빠르게 전환하세요. 잠금 상태는 문서에 저장되며 Ctrl+Z로 되돌릴 수 있습니다.";
     if(id==ligandSpatialCommand)return L"입체 변환·회전\nBQCN·MeSiP₂ 골격을 기준으로 입체 좌표를 적용합니다. 깊이에 따라 뒤쪽 결합을 회색으로 표시합니다.";
     if(id==165)return L"구조 크기 조정\n선택한 구조의 배율이나 결합 길이를 입력해 크기를 조정합니다. 독립 편집 중인 구조에만 적용됩니다.";

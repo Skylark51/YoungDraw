@@ -15,6 +15,7 @@
 #include "win_editor_commands.h"
 #include "win_editor_canvas.h"
 #include "win_editor_render.h"
+#include "win_storage.h"
 #include "win_editor_tool_options.h"
 #include "win_editor_chrome.h"
 #include <iostream>
@@ -359,6 +360,76 @@ static void editingRegression(HWND hwnd){
     doc={};hoverAtom=hoverBond=0;tool=Benzene;mouseDown(screen({100,100}));check(doc.atoms.size()==6&&doc.bonds.size()==6,"blank canvas still draws standalone benzene");
     selection.clear();hoverAtom=hoverBond=0;tool=Select;
 }
+static bool ringMenuComplete=false,orbitalFormCaptured=false;
+static void CALLBACK inspectRingMenu(HWND owner,UINT,UINT_PTR timer,DWORD){
+    if(!trackedToolMenu)return;
+    KillTimer(owner,timer);
+    wchar_t label[128]{};GetMenuStringW(trackedToolMenu,6,label,128,MF_BYPOSITION);
+    ringMenuComplete=GetMenuItemCount(trackedToolMenu)==7&&std::wstring(label).find(L"의자형")!=std::wstring::npos;
+    EndMenu();
+}
+static void CALLBACK inspectOrbitalForm(HWND owner,UINT,UINT_PTR timer,DWORD){
+    HWND form=nullptr;
+    while((form=FindWindowExW(nullptr,form,L"YoungDrawForm",L"오비탈 설정")))if(GetWindow(form,GW_OWNER)==owner)break;
+    if(!form)return;
+    KillTimer(owner,timer);UpdateWindow(form);
+    RECT box{};GetClientRect(form,&box);Bitmap image(box.right,box.bottom,PixelFormat32bppARGB);Graphics graphics(&image);
+    HDC dc=graphics.GetHDC();orbitalFormCaptured=PrintWindow(form,dc,PW_CLIENTONLY)!=0;graphics.ReleaseHDC(dc);
+    storage::writeAtomic(L"ux-orbital-settings.png",encodePng(image));
+    SendDlgItemMessageW(form,100,CB_SETCURSEL,2,0);SendDlgItemMessageW(form,101,CB_SETCURSEL,2,0);
+    PostMessageW(form,WM_COMMAND,IDOK,0);
+}
+static void uxControlsRegression(HWND hwnd){
+    doc={};selection.clear();history.clear();tool=Select;changed();
+    HDC dc=GetDC(hwnd);paint(dc);ReleaseDC(hwnd,dc);
+    storage::writeAtomic(L"ux-editor-controls.png",encodePng(*paintBuffer));
+    auto hasHit=[](int id){return std::any_of(hits.begin(),hits.end(),[=](const Hit& h){return h.id==id;});};
+    check(!hasHit(164)&&hasHit(rotateToolCommand)&&hasHit(162)&&hasHit(163),"toolbar keeps direct and 90-degree rotation without angle button");
+    check(hasHit(323)&&hasHit(328),"V and Ni fill the two remaining element slots");
+    command(323);check(element==23,"V button selects vanadium");
+    command(328);check(element==28,"Ni button selects nickel");
+    check(beginToolHold(207,{40,280}),"ring button supports long press");
+    finishToolHold({40,280});check(tool==Ring6,"short ring press preserves six-ring drawing");
+    check(beginToolHold(207,{40,280}),"start another ring gesture");
+    cancelToolHold();ReleaseCapture();check(!finishToolHold({40,280}),"cancelled ring hold cannot insert a template");
+    ShowWindow(hwnd,SW_SHOWNOACTIVATE);UpdateWindow(hwnd);
+    trackedToolMenu=nullptr;SetWindowSubclass(hwnd,observeToolMenu,992,0);SetTimer(hwnd,994,80,inspectRingMenu);
+    check(beginToolHold(207,{40,280}),"start ring long press menu");showHeldToolOptions();
+    KillTimer(hwnd,994);RemoveWindowSubclass(hwnd,observeToolMenu,992);
+    check(ringMenuComplete,"long press opens all seven ring and chair templates");
+    const auto before=toNative(doc);SetTimer(hwnd,995,80,inspectOrbitalForm);command(219);KillTimer(hwnd,995);
+    check(orbitalFormCaptured&&orbitalKind==OrbitalKind::D&&orbitalPhase==2&&toNative(doc)==before,"pictorial settings apply without inserting or altering the drawing");
+    ShowWindow(hwnd,SW_HIDE);
+    for(bool phase:{false,true}){
+        const auto field=ui::orbitalChoice(phase,0);
+        Bitmap image(430,int(field.choices.size())*52,PixelFormat32bppARGB);Graphics graphics(&image);graphics.Clear(Color::White);
+        HDC target=graphics.GetHDC();
+        for(size_t i=0;i<field.choices.size();++i){
+            DRAWITEMSTRUCT item{};item.CtlType=ODT_COMBOBOX;item.itemID=UINT(i);item.hDC=target;
+            item.rcItem={0,LONG(i*52),430,LONG(i*52+46)};
+            check(ui::drawOrbitalChoice(item,field),"every orbital option paints its actual geometry");
+        }
+        graphics.ReleaseHDC(target);
+        storage::writeAtomic(phase?L"ux-orbital-phases.png":L"ux-orbital-shapes.png",encodePng(image));
+    }
+    Document sample;sample.style.lineWidth=2;
+    for(int row=0;row<3;++row)for(int style=0;style<3;++style){
+        Object line;line.id=sample.nextId++;line.points={{double(style*160),double(row*34)},{double(style*160+130),double(row*34)}};
+        line.width=row==0?1:row==1?2:4;line.dash=style;sample.objects.push_back(line);
+    }
+    writePreview(L"ux-stroke-widths.png",sample);
+    auto svg=toSvg(makeScene(sample));
+    check(svg.find("stroke-dasharray=\"2 8\"")!=std::string::npos,"thick dots retain gaps in exported SVG");
+    // Compare visible thickness against a solid stroke rather than model values.
+    Bitmap bitmap(170,56,PixelFormat32bppARGB);Graphics g(&bitmap);g.Clear(Color::White);g.SetSmoothingMode(SmoothingModeAntiAlias);
+    Scene scene;Primitive line;line.points={{10,14},{150,14}};line.width=4;line.dash=2;scene.items.push_back(line);
+    line.points={{10,40},{150,40}};line.dash=0;scene.items.push_back(line);render(g,scene);
+    int dottedRows=0,solidRows=0;bool gap=false;
+    for(int y=5;y<23;++y){bool dark=false;for(int x=15;x<145;++x){Color pixel;bitmap.GetPixel(x,y,&pixel);dark|=pixel.GetR()<100;}dottedRows+=dark;}
+    for(int y=31;y<49;++y){Color pixel;bitmap.GetPixel(70,y,&pixel);solidRows+=pixel.GetR()<100;}
+    for(int x=15;x<145;++x){Color pixel;bitmap.GetPixel(x,14,&pixel);gap|=pixel.GetR()>240;}
+    check(gap&&std::abs(dottedRows-solidRows)<=1,"dotted line has visible gaps and the same thickness as a solid line");
+}
 int main(int argc,char** argv){
     OleInitialize(nullptr);GdiplusStartupInput startup;ULONG_PTR token;GdiplusStartup(&token,&startup,nullptr);
     try{
@@ -366,6 +437,10 @@ int main(int argc,char** argv){
         check(RegisterClassW(&wc)!=0,"register hidden test window");
         auto hwnd=CreateWindowExW(0,wc.lpszClassName,L"Quality",WS_OVERLAPPEDWINDOW,0,0,1440,940,nullptr,nullptr,wc.hInstance,nullptr);
         check(hwnd!=nullptr,"create hidden editor");
+        if(argc==2&&std::string(argv[1])=="--ux-controls-only"){
+            uxControlsRegression(hwnd);DestroyWindow(hwnd);imageCache.clear();appearance::shutdown();GdiplusShutdown(token);OleUninitialize();
+            std::cout<<"PASS: UX controls, orbital pictograms and stroke appearance\n";return 0;
+        }
         if(argc==2&&std::string(argv[1])=="--partial-rotation-only"){
             partialRotationRegression(hwnd);
             DestroyWindow(hwnd);imageCache.clear();appearance::shutdown();GdiplusShutdown(token);OleUninitialize();

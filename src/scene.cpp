@@ -1659,8 +1659,8 @@ std::string toSvg(const Scene& s,double widthPt){std::ostringstream o;o.imbue(st
     const double printedHeight=widthPt>0?r.h*printedWidth/r.w:r.h;
     o<<"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\""<<printedWidth<<"pt\" height=\""<<printedHeight<<"pt\" viewBox=\""<<r.x<<' '<<r.y<<' '<<r.w<<' '<<r.h<<"\">\n<g stroke-linecap=\"round\" stroke-linejoin=\"round\">\n";
     int inkFilter=0;
-    for(auto& p:s.items){if(p.points.empty())continue;auto a=p.points[0];if(p.opacity!=255)o<<"<g opacity=\""<<double(p.opacity)/255<<"\">";std::string dash=p.dash==1?" stroke-dasharray=\"4 3\"":p.dash==2?" stroke-dasharray=\"1 2\"":"";
-        if(p.type==Primitive::Line||p.type==Primitive::Bezier){o<<"<path fill=\""<<(p.filled?p.color:"none")<<"\" stroke=\""<<p.color<<"\" stroke-width=\""<<p.width<<"\""<<((p.flatEnd||p.flatStart)?" stroke-linecap=\"butt\"":"")<<dash<<" d=\"M "<<a.x<<' '<<a.y;
+    for(auto& p:s.items){if(p.points.empty())continue;auto a=p.points[0];if(p.opacity!=255)o<<"<g opacity=\""<<double(p.opacity)/255<<"\">";std::string dash; if(p.dash){auto lengths=dashLengths(p.dash,p.width);std::ostringstream pattern;pattern<<" stroke-dasharray=\""<<lengths.first<<" "<<lengths.second<<"\"";if(p.dash==2)pattern<<" stroke-linecap=\"round\"";dash=pattern.str();}
+        if(p.type==Primitive::Line||p.type==Primitive::Bezier){o<<"<path fill=\""<<(p.filled?p.color:"none")<<"\" stroke=\""<<p.color<<"\" stroke-width=\""<<p.width<<"\""<<((p.flatEnd||p.flatStart)&&p.dash!=2?" stroke-linecap=\"butt\"":"")<<dash<<" d=\"M "<<a.x<<' '<<a.y;
             if(p.type==Primitive::Bezier){for(size_t i=1;i+2<p.points.size();i+=3)o<<" C "<<p.points[i].x<<' '<<p.points[i].y<<' '<<p.points[i+1].x<<' '<<p.points[i+1].y<<' '<<p.points[i+2].x<<' '<<p.points[i+2].y;}
             else for(size_t i=1;i<p.points.size();i++)o<<" L "<<p.points[i].x<<' '<<p.points[i].y;if(p.closed)o<<" Z";o<<"\"/>\n";}
         else if(p.type==Primitive::Polygon){o<<"<polygon fill=\""<<p.color<<"\" points=\"";for(auto v:p.points)o<<v.x<<','<<v.y<<' ';o<<"\"/>\n";}

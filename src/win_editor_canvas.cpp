@@ -3,6 +3,7 @@
 #include "win_editor_canvas.h"
 #include "win_editor_chrome.h"
 #include "win_editor_commands.h"
+#include "win_editor_clipboard.h"
 #include "win_editor_tool_options.h"
 #include "win_editor_images.h"
 #include "win_editor_plot.h"
@@ -40,7 +41,7 @@ void loadFavorites(){
 }
 }
 bool beginToolHold(int id,Vec at){
-    if(id!=218&&id!=dottedBondCommand)return false;
+    if(id!=218&&id!=207&&id!=dottedBondCommand)return false;
     heldTool=id;heldAt=at;toolReleaseConsumed=false;
     SetCapture(win);SetTimer(win,915,500,nullptr);return true;
 }
@@ -59,13 +60,28 @@ static void openToolOptions(int id,Vec at){
     if(id==218){
         AppendMenuW(menu,MF_STRING,218,L"오비탈 그리기");
         AppendMenuW(menu,MF_STRING,219,L"종류·색상…");
+    }else if(id==207){
+        AppendMenuW(menu,MF_STRING,206,L"5각 고리");
+        AppendMenuW(menu,MF_STRING,207,L"6각 고리");
+        AppendMenuW(menu,MF_STRING,208,L"벤젠");
+        AppendMenuW(menu,MF_STRING,700,L"3각 고리");
+        AppendMenuW(menu,MF_STRING,701,L"4각 고리");
+        AppendMenuW(menu,MF_STRING,702,L"7각 고리");
+        AppendMenuW(menu,MF_STRING,703,L"사이클로헥세인 · 의자형");
     }else{
         AppendMenuW(menu,MF_STRING,dottedBondCommand,L"점선 결합");
         AppendMenuW(menu,MF_STRING,interactionToolCommand,L"상호작용 점선");
     }
     POINT point{LONG(at.x),LONG(at.y)};ClientToScreen(win,&point);
     int chosen=TrackPopupMenu(menu,TPM_RETURNCMD|TPM_RIGHTBUTTON,point.x,point.y,0,win,nullptr);
-    DestroyMenu(menu);if(chosen)command(chosen);
+    DestroyMenu(menu);
+    if(chosen>=700&&chosen<=703){
+        Document fragment;fragment.style=doc.style;
+        if(chosen==703)fragment=chairTemplate();
+        else fragment.ring({0,0},chosen==700?3:chosen==701?4:7);
+        insert(fragment,center());tool=Select;
+        status=L"고리 템플릿 삽입 · 드래그: 이동 · Ctrl+Z: 되돌리기";redraw();
+    }else if(chosen)command(chosen);
 }
 void showHeldToolOptions(){
     if(!heldTool)return;
@@ -74,7 +90,7 @@ void showHeldToolOptions(){
     openToolOptions(id,at+Vec{36,24});toolReleaseConsumed=false;
 }
 bool toolOptions(Vec at){
-    for(const auto& hit:hits)if((hit.id==218||hit.id==dottedBondCommand)&&hit.box.Contains(float(at.x),float(at.y))){
+    for(const auto& hit:hits)if((hit.id==218||hit.id==207||hit.id==dottedBondCommand)&&hit.box.Contains(float(at.x),float(at.y))){
         openToolOptions(hit.id,{hit.box.GetRight(),hit.box.Y});return true;
     }
     return false;
@@ -165,7 +181,7 @@ void paint(HDC dc,bool reuseScene){std::vector<ui::HelpRegion> regionHelp;const 
  loadFavorites();
  constexpr int structureHeaderWidth=418;
  const int toolbarWidth=isolatedStructureEditing?ww-structureHeaderWidth:ww;
- topLimit=std::max(0,(isolatedStructureEditing?1036:1356)+int(favorites.size())*48-toolbarWidth);
+ topLimit=std::max(0,(isolatedStructureEditing?988:1308)+int(favorites.size())*48-toolbarWidth);
  topOffset=std::min(topOffset,topLimit);
  const auto toolbarClip=RectF(0,0,float(toolbarWidth),63);
  auto toolbarState=g.Save();g.SetClip(toolbarClip);g.TranslateTransform(float(-topOffset),0);
@@ -191,7 +207,7 @@ void paint(HDC dc,bool reuseScene){std::vector<ui::HelpRegion> regionHelp;const 
      separator();group({104,105});separator();
      group({107,125,molecularAnnotationsCommand,arrowColorCommand,155,156});
  }
- separator();group({rotateToolCommand,162,163,164,160,161});
+ separator();group({rotateToolCommand,162,163,160,161});
  if(isolatedStructureEditing){
      separator();group({104,105});
      separator();group({107,125});
@@ -231,7 +247,7 @@ void paint(HDC dc,bool reuseScene){std::vector<ui::HelpRegion> regionHelp;const 
  text(g,L"그리기",16,101,11,muted,true);
  const std::vector<int> drawingTools={200,209,201,204,205,217,207,208,210,211,212,216,215,dottedBondCommand,213,214,218};
  for(size_t i=0;i<drawingTools.size();i++)toolButton(g,drawingTools[i],{float(12+(i%2)*82),float(122+(i/2)*44),74,40},drawingTools[i]==(tool==Double||tool==Triple?201:tool==DottedBond||tool==Interaction?dottedBondCommand:200+int(tool)));
- text(g,L"원소",16,586,11,muted,true);std::vector<int> elements={1,6,7,8,9,17,25,26,27,29};
+ text(g,L"원소",16,586,11,muted,true);std::vector<int> elements={1,6,7,8,9,17,25,26,27,29,23,28};
  for(int i=0;i<int(elements.size());i++)button(g,300+elements[i],ui::wide(symbol(elements[i])),{float(12+i%3*53),float(608+i/3*30),49,26},element==elements[i]);
  int shown=int(tool);for(auto& h:hits)if(h.box.Contains(float(mouse.x),float(mouse.y))){
      if(h.id==dottedBondCommand)shown=DottedBond;

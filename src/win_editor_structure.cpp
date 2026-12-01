@@ -369,8 +369,7 @@ bool editOrbital(int id){
     Vec at=first->points[0],v;
     if(first->kind==ObjectKind::Ellipse){at=(first->points[0]+first->points[1])*.5;v={(first->points[1].x-first->points[0].x)/2,0};}
     else if(first->points.size()>=4)v=first->points[3]-at;else return false;
-    auto values=ui::form(win,L"오비탈 편집",{{L"모양",std::to_string(shape),false,{L"s (원형)",L"p (두 로브)",L"d (네 로브)",L"혼성 (큰 로브 / 작은 로브)"}},
-        {L"위상 표시",std::to_string(phase),false,{L"흑백 (채움 / 윤곽)",L"윤곽선",L"색상 (청색 / 적색)"}},
+    auto values=ui::form(win,L"오비탈 편집",{ui::orbitalChoice(false,shape),ui::orbitalChoice(true,phase),
         {L"중심에서 로브 끝까지 (pt)",number(v.length())},{L"방향 (도, +는 시계방향)",number(std::atan2(v.y,v.x)*180/pi)}});
     if(!values)return true;
     double length=numeric((*values)[2],1,2000),angle=numeric((*values)[3],-36000,36000)*pi/180;

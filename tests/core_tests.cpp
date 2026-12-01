@@ -44,7 +44,7 @@ int main(){try{
   auto visual=makeScene(dotted);int strokes=0;
   for(const auto& stroke:visual.items)if(stroke.owner==id){++strokes;check(stroke.type==Primitive::Line&&stroke.dash==2&&stroke.color=="#123456","dotted bond is one dotted stroke in the bond color");}
   check(strokes==1&&order(BondKind::Dot)==1&&dotted.hydrogens(a)==3&&dotted.hydrogens(b)==3,"dotted bonds retain single bond valence");
-  check(toSvg(visual).find("stroke-dasharray=\"1 2\"")!=std::string::npos,"dotted single bond exports as a dotted SVG path");
+  check(toSvg(visual).find("stroke-dasharray=\"1 4\"")!=std::string::npos,"two-point dotted single bond exports with a visible width-scaled gap");
 #ifdef TEST_CDXML
   for(const auto& restored:{fromNative(toNative(dotted)),fromCdxml(toCdxml(dotted))})
    check(restored.bonds.size()==1&&restored.bonds[0].kind==BondKind::Dot&&restored.bonds[0].color=="#123456"&&restored.hydrogens(a)==3,"dotted bond connectivity, color and valence survive native and CDXML saving");

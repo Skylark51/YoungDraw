@@ -24,6 +24,11 @@ struct Primitive {
     bool closed=false,filled=false,flatEnd=false,flatStart=false;
 };
 using Measure = std::function<double(const std::string&,double,const std::string&,int)>;
+// Physical dash lengths shared by the canvas, raster/Office and SVG renderers.
+inline std::pair<double,double> dashLengths(int dash,double width){
+    return dash==2?std::make_pair(std::max(1.,width*.5),std::max(2.,width*2.)):
+                   std::make_pair(4.,3.);
+}
 struct ScriptRun {std::string text;int script=0;bool italic=false;};
 std::vector<ScriptRun> scriptRuns(const std::string& input);
 struct PlotSnapPoint { Vec p; double percent=0; int state=0,path=0,edge=0; }; // edge: -1 left, 0 center, 1 right

@@ -6,11 +6,40 @@
 #include "mechanism_data.h"
 #include "win_editor_state.h"
 #include "win_editor_chrome.h"
+#include "win_editor_render.h"
 #include <commctrl.h>
 #include <windowsx.h>
 #include <uxtheme.h>
 #include <memory>
 namespace ui {
+Field orbitalChoice(bool phase,int selected){
+    Field field{phase?L"위상 표시":L"모양",std::to_string(selected),false,
+        phase?std::vector<std::wstring>{L"흑백 (채움 / 윤곽)",L"윤곽선",L"색상 (청색 / 적색)"}:
+              std::vector<std::wstring>{L"s (원형)",L"p (두 로브)",L"d (네 로브)",L"혼성 (큰 로브 / 작은 로브)"}};
+    field.orbitalPreview=phase?2:1;return field;
+}
+bool drawOrbitalChoice(const DRAWITEMSTRUCT& item,const Field& field){
+    if(item.CtlType!=ODT_COMBOBOX||field.choices.empty()||
+       !field.orbitalPreview)return false;
+    using namespace Gdiplus;
+    const int choice=item.itemID==UINT(-1)?0:int(item.itemID);
+    if(choice<0||size_t(choice)>=field.choices.size())return false;
+    const bool phase=field.orbitalPreview==2;
+    const auto& colors=appearance::palette();
+    Graphics g(item.hDC);g.SetSmoothingMode(SmoothingModeAntiAlias);
+    const float x=float(item.rcItem.left),y=float(item.rcItem.top),height=float(item.rcItem.bottom-item.rcItem.top);
+    yd::editor::fill(g,{x,y,float(item.rcItem.right-item.rcItem.left),height},item.itemState&ODS_SELECTED?colors.hover:colors.raised);
+    yd::editor::fill(g,{x+3,y+2,54,height-4},Color(255,255,255,255));
+    // Preview uses the same orbital geometry as the drawing canvas and exports.
+    yd::Document preview;yd::addOrbital(preview,{0,0},{0,-18},phase?yd::OrbitalKind::P:yd::OrbitalKind(choice),phase?choice:0);
+    auto scene=yd::makeScene(preview);const auto bounds=scene.bounds;
+    const float scale=float(std::min(48./std::max(1.,bounds.w),(height-6)/std::max(1.,bounds.h)));
+    auto saved=g.Save();g.TranslateTransform(x+30,y+height/2);g.ScaleTransform(scale,scale);
+    g.TranslateTransform(float(-bounds.x-bounds.w/2),float(-bounds.y-bounds.h/2));yd::editor::render(g,scene);g.Restore(saved);
+    ui::drawLabel(g,field.choices[size_t(choice)],{x+62,y,float(item.rcItem.right)-x-66,height},14,colors.text);
+    if(item.itemState&ODS_FOCUS)DrawFocusRect(item.hDC,&item.rcItem);
+    return true;
+}
 namespace { thread_local InlineDialogHost* dialogHost=nullptr; }
 
 InlineDialogHost::InlineDialogHost(HWND hwnd,std::function<void(HWND)> show)
@@ -567,7 +596,13 @@ static void drawEmbeddedCombo(HWND hwnd,HDC dc){
         SetBkMode(dc,TRANSPARENT);
         SetTextColor(dc,colorRef(palette.text));
         RECT label{box.left+6,box.top,button.left-4,box.bottom};
-        DrawTextW(dc,value,-1,&label,DT_LEFT|DT_SINGLELINE|DT_VCENTER|DT_END_ELLIPSIS|DT_NOPREFIX);
+        // Ask the form to paint pictorial choices in the collapsed control too.
+        const int orbitalPreview=int(reinterpret_cast<INT_PTR>(GetPropW(hwnd,L"YoungDrawOrbitalPreview")));
+        if(orbitalPreview){
+            DRAWITEMSTRUCT item{};item.CtlType=ODT_COMBOBOX;item.hDC=dc;item.rcItem=label;
+            item.itemID=UINT(SendMessageW(hwnd,CB_GETCURSEL,0,0));
+            drawOrbitalChoice(item,orbitalChoice(orbitalPreview==2,int(item.itemID)));
+        }else DrawTextW(dc,value,-1,&label,DT_LEFT|DT_SINGLELINE|DT_VCENTER|DT_END_ELLIPSIS|DT_NOPREFIX);
     }
     RestoreDC(dc,saved);
 }
@@ -647,6 +682,11 @@ static LRESULT CALLBACK proc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
             }else if(!field.choices.empty()){
                 edit=CreateWindowExW(0,L"COMBOBOX",L"",WS_CHILD|WS_VISIBLE|WS_TABSTOP|(field.editableChoices?CBS_DROPDOWN:CBS_DROPDOWNLIST)|WS_VSCROLL|CBS_OWNERDRAWFIXED|CBS_HASSTRINGS,230,y,(field.scripts?330:430)-int(field.quickChoices.size())*48,200,hwnd,(HMENU)(INT_PTR)(100+i),nullptr,nullptr);
                 themeCombo(edit);
+                if(field.orbitalPreview){
+                    SetPropW(edit,L"YoungDrawOrbitalPreview",reinterpret_cast<HANDLE>(INT_PTR(field.orbitalPreview)));
+                    SendMessageW(edit,CB_SETITEMHEIGHT,0,46);
+                    SendMessageW(edit,CB_SETITEMHEIGHT,WPARAM(-1),29);
+                }
                 for(auto& c:field.choices)SendMessageW(edit,CB_ADDSTRING,0,(LPARAM)c.c_str());
                 if(field.editableChoices)SetWindowTextW(edit,wide(field.value).c_str());else SendMessageW(edit,CB_SETCURSEL,std::stoi(field.value),0);
             }else edit=CreateWindowExW(WS_EX_CLIENTEDGE,L"EDIT",wide(field.value).c_str(),WS_CHILD|WS_VISIBLE|WS_TABSTOP|(field.multiline?ES_MULTILINE|ES_AUTOVSCROLL|ES_WANTRETURN|WS_VSCROLL:ES_AUTOHSCROLL),230,y,field.scripts?330:field.color?385:field.stepButtons?330:430,height,hwnd,(HMENU)(INT_PTR)(100+i),nullptr,nullptr);
@@ -729,6 +769,7 @@ static LRESULT CALLBACK proc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
             }
         }
         const size_t index=item.CtlID>=100?item.CtlID-100:f->fields.size();
+        if(index<f->fields.size()&&drawOrbitalChoice(item,f->fields[index]))return TRUE;
         if(index>=f->fields.size()||!f->fields[index].toggle){
             f->colors.draw(item,item.CtlID==IDOK);return TRUE;
         }
