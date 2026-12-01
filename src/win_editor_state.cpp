@@ -1,4 +1,5 @@
 #include "win_editor_state.h"
+#include "win_editor_tool_options.h"
 #include "win_plot_manager.h"
 #include "win_editor_tabs.h"
 #include "office.h"
@@ -38,7 +39,7 @@ Vec world(Vec p){return (p-origin)*(1/zoom);}
 int atomHit(Vec position,double screenRadius){
     // Keep the central part of an existing bond available for fused benzene,
     // even when enlarged endpoint targets overlap at low zoom.
-    if(tool==Benzene&&screenRadius==benzenePickRadius){
+    if(isBenzeneTool()&&screenRadius==benzenePickRadius){
         if(auto* bond=doc.bond(doc.bondAt(position,5/zoom))){
             const Vec from=doc.atom(bond->a)->p,v=doc.atom(bond->b)->p-from;
             const double length=v.x*v.x+v.y*v.y;

@@ -63,7 +63,14 @@ void icon(Graphics& g,int id,RectF box,Color color){
     case 203:for(int i=-1;i<=1;i++)line(-20,9+i*6.f,20,-13+i*6.f);break;
     case 204:{PointF p[]={{-19,10},{15,-18},{23,-4}};g.FillPolygon(&brush,p,3);break;}
     case 205:for(int i=0;i<=7;i++){float t=i/7.f,x=-19+38*t,y=10-20*t;line(x-4*t,y-7*t,x+4*t,y+7*t);}break;
-    case 206:ring(5,false);break;case 207:ring(6,false);break;case 208:ring(6,true);break;
+    case 206:ring(5,false);break;
+    case 207:
+        if(selectedRingTemplate==RingTemplate::Chair){
+            PointF chair[]={{-20,-11},{-11,3},{9,3},{20,11},{11,-3},{-9,-3}};
+            g.DrawPolygon(&pen,chair,6);
+        }else ring(selectedRingSides(),selectedRingTemplate==RingTemplate::Benzene);
+        break;
+    case 208:ring(6,true);break;
     case 209:{PointF p[]={{-18,7},{4,-17},{20,-3},{0,18}};g.DrawPolygon(&pen,p,4);line(-9,-3,10,11);line(-18,20,22,20);break;}
     case 210:case irreversibleArrowCommand:case equilibriumArrowCommand:case upperFavoredArrowCommand:case lowerFavoredArrowCommand:{
         const int head=id==210?reactionArrowHead:id==irreversibleArrowCommand?1:id-equilibriumArrowCommand+4;
@@ -280,7 +287,7 @@ std::wstring helpText(int id){
     if(id==rotateToolCommand)return L"직접 회전\n부분 선택 후 드래그: 선택한 원자·결합만 회전. 선택 없이 구조를 잡아 드래그: 분자 전체 회전. Shift: 15° 단위, Esc: 취소, Space: 선택 도구.";
     if(id==155)return L"원자 색상표\n원자를 선택한 뒤 색상표에서 색을 고르면 선택한 원자의 색을 바꿉니다. 여러 원자를 한 번에 변경할 수 있습니다. Ctrl+Z: 되돌리기.";
     if(id==218)return L"오비탈\n클릭: 그리기 · 길게 누르기 또는 우클릭: 종류·색상";
-    if(id==207)return L"고리 템플릿\n클릭: 6각 고리 그리기 · 길게 누르기 또는 우클릭: 3·4·5·6·7각 고리, 벤젠, 의자형 선택";
+    if(id==207)return std::wstring(ringTemplateName())+L"\n클릭: 선택한 고리 배치 도구 · 길게 누르기 또는 우클릭: 고리 종류 선택 · 캔버스 클릭: 배치";
     if(id==219)return L"오비탈 설정\ns·p·d·혼성 로브 / 흑백 위상·윤곽선·청색/적색 위상을 선택합니다.";if(id==182||id==183)return L"작업별 도구\n메커니즘과 그래프의 추가·편집·배치·예제를 각각 한곳에서 찾습니다.";if(id==175)return L"작업 도구 표시\n레이어 잠금 대신 메커니즘·그래프·구조 작업 도구를 표시합니다.";if(id==176)return L"레이어 관리 표시\n이미지·그래프 레이어의 잠금과 편집 대상을 관리합니다.";if(id>=177&&id<=181)return L"이미지·그래프 레이어\n레이어를 잠그면 그림은 유지하면서 클릭·텍스트 편집·드래그·삭제를 막습니다. 이미지만 편집 / 그래프만 편집으로 빠르게 전환하세요. 잠금 상태는 문서에 저장되며 Ctrl+Z로 되돌릴 수 있습니다.";
     if(id==ligandSpatialCommand)return L"입체 변환·회전\nBQCN·MeSiP₂ 골격을 기준으로 입체 좌표를 적용합니다. 깊이에 따라 뒤쪽 결합을 회색으로 표시합니다.";
     if(id==165)return L"구조 크기 조정\n선택한 구조의 배율이나 결합 길이를 입력해 크기를 조정합니다. 독립 편집 중인 구조에만 적용됩니다.";

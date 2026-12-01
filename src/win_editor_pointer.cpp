@@ -203,7 +203,7 @@ int objectAt(Vec p){auto sc=scene();for(auto it=doc.objects.rbegin();it!=doc.obj
  for(auto& r:doc.reactions){auto b=sc.objectBounds[r.id];if(p.x>=b.x-5&&p.x<=b.x+b.w+5&&p.y>=b.y-5&&p.y<=b.y+b.h+5)return r.id;}for(auto& plot:doc.plots){if(doc.isLocked(plot.id))continue;auto b=sc.objectBounds[plot.id];if(p.x>=b.x-5&&p.x<=b.x+b.w+5&&p.y>=b.y-5&&p.y<=b.y+b.h+5)return plot.id;}return 0;}
 int drawingItemAt(Vec p){
     const Vec at=world(p);
-    int id=atomHit(at,tool==Benzene?benzenePickRadius:atomPickRadius);
+    int id=atomHit(at,isBenzeneTool()?benzenePickRadius:atomPickRadius);
     if(!id)id=doc.bondAt(at,5/zoom);
     return id?id:objectAt(at);
 }
@@ -379,7 +379,7 @@ void mouseDown(Vec p){hideTooltip();for(auto& h:hits)if((h.id==150||h.id==156)&&
         return;
     }
     for(auto i=sc.items.rbegin();i!=sc.items.rend();++i)if(i->textRole==13&&!groupedObject(i->owner)){Vec at=i->points[0];double width=measure(i->text,i->fontSize,i->font,i->face);if(w.x>=at.x-2&&w.x<=at.x+width+2&&w.y>=at.y-2&&w.y<=at.y+i->fontSize+2){annotationDrag=i->owner;annotationStart=at;dragBefore=dragBase=doc;selection={i->owner};curveHandle=-1;dragging=true;moved=copyDrag=false;SetCapture(win);status=L"전하·라디칼 표시 위치 이동 · Esc: 취소 · Ctrl+Z: 되돌리기";redraw();return;}}}
- curveHandle=-1;Vec w=world(p);int aid=atomHit(w,tool==Benzene?benzenePickRadius:atomPickRadius),bid=doc.bondAt(w,5/zoom),oid=aid||bid?0:objectAt(w);hoverAtom=aid;hoverBond=aid?0:bid;
+ curveHandle=-1;Vec w=world(p);int aid=atomHit(w,isBenzeneTool()?benzenePickRadius:atomPickRadius),bid=doc.bondAt(w,5/zoom),oid=aid||bid?0:objectAt(w);hoverAtom=aid;hoverBond=aid?0:bid;
  if((GetKeyState(VK_CONTROL)&0x8000)&&!aid&&!bid&&!oid){panning=true;panOrigin=origin;SetCapture(win);return;}
  if(tool==Select){
     if(auto target=textAt(w);target&&(target->role==3||target->role==9||
@@ -389,7 +389,16 @@ void mouseDown(Vec p){hideTooltip();for(auto& h:hits)if((h.id==150||h.id==156)&&
     }
     bool imageHit=false;for(auto& o:doc.objects)if(o.id==oid&&o.kind==ObjectKind::Image)imageHit=true;if(!aid&&!bid&&!imageHit&&!groupedObject(oid)&&pickSlot(w))return;targetContainer=0;int id=aid?aid:bid?bid:oid;bool shift=(GetKeyState(VK_SHIFT)&0x8000)!=0;if(id){if(shift){auto members=groupedSelection({id});if(contains(selection,id))selection.erase(std::remove_if(selection.begin(),selection.end(),[&](int member){return contains(members,member);}),selection.end());else{selection.insert(selection.end(),members.begin(),members.end());selection=groupedSelection(selection);}}else if(!contains(selection,id)){selection=groupedSelection({id});}if(!selection.empty()){dragSelection=selection;dragBefore=doc;dragBase=doc;dragging=true;moved=false;copyDrag=(GetKeyState(VK_CONTROL)&0x8000)!=0;SetCapture(win);}}else{if(!shift)selection.clear();boxing=true;SetCapture(win);}redraw();return;}
  if(tool==Text){beginInline(textAt(w),w);return;}
- if(tool==ImageTool){addImage(w);return;}if(tool==Ring5||tool==Ring6||tool==Benzene){history.checkpoint(doc);if(tool==Benzene&&aid)attachPhenyl(aid);else if(aid||bid)doc.attachRing(aid,aid?0:bid,tool==Ring5?5:6,tool==Benzene);else doc.ring(w,tool==Ring5?5:6,tool==Benzene);changed();return;}
+ if(tool==ImageTool){addImage(w);return;}
+ if(tool==Ring5||tool==Ring6||tool==Benzene){
+     if(tool==Ring6&&selectedRingTemplate==RingTemplate::Chair){insert(chairTemplate(),w);return;}
+     const int sides=tool==Ring5?5:tool==Ring6?selectedRingSides():6;
+     history.checkpoint(doc);
+     if(isBenzeneTool()&&aid)attachPhenyl(aid);
+     else if(aid||bid)doc.attachRing(aid,aid?0:bid,sides,isBenzeneTool());
+     else doc.ring(w,sides,isBenzeneTool());
+     changed();return;
+ }
  if(tool==Arrow||tool==Curve||tool==Fishhook||tool==Straight||tool==Resonance||tool==Interaction||tool==Orbital){drawing=true;startAtom=aid;startBond=aid?0:bid;SetCapture(win);return;}
  if((GetKeyState(VK_MENU)&0x8000)&&aid){selection={aid};editObject(aid);return;}
  if(!aid&&bid){history.checkpoint(doc);auto b=doc.bond(bid);if(b->kind==BondKind::Aromatic&&kind()==BondKind::Aromatic){Vec a=doc.atom(b->a)->p,v=doc.atom(b->b)->p-a;for(auto& stroke:scene().items)if(stroke.owner==bid&&stroke.dash&&stroke.points.size()==2){Vec offset=(stroke.points[0]+stroke.points[1])*.5-a;b->doubleSide=(v.x*offset.y-v.y*offset.x)>0?-1:1;break;}}else if(b->kind==kind()&&(kind()==BondKind::Wedge||kind()==BondKind::Hash))std::swap(b->a,b->b);else if(tool==Single&&(b->kind==BondKind::Single||b->kind==BondKind::Double||b->kind==BondKind::Triple))setBondKind(doc,bid,b->kind==BondKind::Single?BondKind::Double:b->kind==BondKind::Double?BondKind::Triple:BondKind::Single);else setBondKind(doc,bid,kind());b->customOrder.clear();b->customDisplay.clear();selection={bid};changed();return;}

@@ -10,6 +10,27 @@
 namespace yd::editor {
 int reactionArrowHead=1;
 bool partialTripleBond=false;
+RingTemplate selectedRingTemplate=RingTemplate::Hexagon;
+const wchar_t* ringTemplateName(){
+    switch(selectedRingTemplate){
+    case RingTemplate::Triangle:return L"3각 고리";
+    case RingTemplate::Square:return L"4각 고리";
+    case RingTemplate::Pentagon:return L"5각 고리";
+    case RingTemplate::Hexagon:return L"6각 고리";
+    case RingTemplate::Heptagon:return L"7각 고리";
+    case RingTemplate::Benzene:return L"벤젠";
+    case RingTemplate::Chair:return L"사이클로헥세인 · 의자형";
+    }
+    return L"고리";
+}
+int selectedRingSides(){return int(selectedRingTemplate)<=7?int(selectedRingTemplate):6;}
+bool isBenzeneTool(){return tool==Benzene||(tool==Ring6&&selectedRingTemplate==RingTemplate::Benzene);}
+void selectRingTemplate(RingTemplate value){
+    if(int(value)<3||int(value)>9)return;
+    cancel();selectedRingTemplate=value;tool=Ring6;selection.clear();
+    status=std::wstring(ringTemplateName())+L" · 캔버스 클릭: 배치 · 길게 누르기: 종류 선택 · Esc: 선택 도구";
+    redraw();
+}
 
 namespace {
 struct DrawingToolOption {int command;const wchar_t* label;};

@@ -4,6 +4,12 @@
 namespace yd::editor {
 extern int reactionArrowHead;
 extern bool partialTripleBond;
+enum class RingTemplate {Triangle=3,Square=4,Pentagon=5,Hexagon=6,Heptagon=7,Benzene=8,Chair=9};
+extern RingTemplate selectedRingTemplate;
+void selectRingTemplate(RingTemplate value);
+const wchar_t* ringTemplateName();
+int selectedRingSides();
+bool isBenzeneTool();
 bool showDrawingToolOptions(int id,Vec at);
 bool measureDrawingToolOption(MEASUREITEMSTRUCT& item);
 bool drawDrawingToolOption(const DRAWITEMSTRUCT& item);

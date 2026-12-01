@@ -433,6 +433,39 @@ static void uxControlsRegression(HWND hwnd){
     for(int x=15;x<145;++x){Color pixel;bitmap.GetPixel(x,14,&pixel);gap|=pixel.GetR()>240;}
     check(gap&&std::abs(dottedRows-solidRows)<=1,"dotted line has visible gaps and the same thickness as a solid line");
 }
+static void ringPlacementRegression(){
+    std::set<std::string> icons;
+    for(auto kind:{RingTemplate::Triangle,RingTemplate::Square,RingTemplate::Pentagon,RingTemplate::Hexagon,
+                   RingTemplate::Heptagon,RingTemplate::Benzene,RingTemplate::Chair}){
+        doc={};selection.clear();history.clear();dirty=false;origin={400,300};zoom=2;
+        const auto original=toNative(doc);
+        selectRingTemplate(kind);
+        check(tool==Ring6&&toNative(doc)==original&&!dirty&&!history.undo(doc),"choosing a ring only arms placement without editing or undo history");
+        Bitmap pictogram(48,48,PixelFormat32bppARGB);Graphics graphics(&pictogram);graphics.Clear(Color(255,255,255,255));
+        icon(graphics,207,{0,0,48,48},Color(255,0,0,0));icons.insert(encodePng(pictogram));
+        const Vec at{40,30};mouseDown(screen(at));mouseUp(screen(at));
+        const size_t count=kind==RingTemplate::Chair||kind==RingTemplate::Benzene?6:size_t(int(kind));
+        check(doc.atoms.size()==count&&doc.bonds.size()==count&&tool==Ring6,"canvas click places the chosen ring and retains the tool");
+        const auto bounds=makeScene(doc).bounds;Vec geometricCenter;
+        for(const auto& atom:doc.atoms)geometricCenter=geometricCenter+atom.p;
+        geometricCenter=geometricCenter*(1./doc.atoms.size());
+        const Vec placedCenter=kind==RingTemplate::Chair?Vec{bounds.x+bounds.w/2,bounds.y+bounds.h/2}:geometricCenter;
+        check((placedCenter-at).length()<.01,"ring is centered on the clicked document position");
+        if(kind==RingTemplate::Chair)check(std::all_of(doc.atoms.begin(),doc.atoms.end(),[](const Atom& a){return a.protect;}),"chair placement retains its protected conformation");
+        if(kind==RingTemplate::Benzene)check(std::count_if(doc.bonds.begin(),doc.bonds.end(),[](const Bond& b){return b.kind==BondKind::Double;})==3,"benzene choice retains aromatic double bonds");
+        const auto first=toNative(doc);
+        mouseDown(screen({120,60}));mouseUp(screen({120,60}));
+        check(doc.atoms.size()==count*2,"the selected ring supports repeated click placement");
+        check(history.undo(doc)&&toNative(doc)==first&&history.undo(doc)&&toNative(doc)==original,"each ring click is one independent undo step");
+        key(VK_ESCAPE);check(tool==Select&&selectedRingTemplate==kind,"Escape exits placement while remembering the selected icon");
+        command(207);check(tool==Ring6&&selectedRingTemplate==kind,"short click reuses the chosen ring");
+    }
+    check(icons.size()==7,"each of the seven choices has a distinct toolbar pictogram");
+    doc={};history.clear();selection.clear();int a=doc.addAtom({0,0}),b=doc.addAtom({30,0});doc.addBond(a,b);
+    selectRingTemplate(RingTemplate::Triangle);mouseDown(screen({15,0}));mouseUp(screen({15,0}));
+    check(doc.atoms.size()==3&&doc.bonds.size()==3,"triangle selection keeps existing fused bond placement");
+    selectedRingTemplate=RingTemplate::Hexagon;tool=Select;doc={};selection.clear();history.clear();changed();
+}
 int main(int argc,char** argv){
     OleInitialize(nullptr);GdiplusStartupInput startup;ULONG_PTR token;GdiplusStartup(&token,&startup,nullptr);
     try{
@@ -441,7 +474,7 @@ int main(int argc,char** argv){
         auto hwnd=CreateWindowExW(0,wc.lpszClassName,L"Quality",WS_OVERLAPPEDWINDOW,0,0,1440,940,nullptr,nullptr,wc.hInstance,nullptr);
         check(hwnd!=nullptr,"create hidden editor");
         if(argc==2&&std::string(argv[1])=="--ux-controls-only"){
-            uxControlsRegression(hwnd);DestroyWindow(hwnd);imageCache.clear();appearance::shutdown();GdiplusShutdown(token);OleUninitialize();
+            uxControlsRegression(hwnd);ringPlacementRegression();DestroyWindow(hwnd);imageCache.clear();appearance::shutdown();GdiplusShutdown(token);OleUninitialize();
             std::cout<<"PASS: UX controls, orbital pictograms and stroke appearance\n";return 0;
         }
         if(argc==2&&std::string(argv[1])=="--partial-rotation-only"){
