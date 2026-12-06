@@ -193,7 +193,7 @@ void paint(HDC dc,bool reuseScene){std::vector<ui::HelpRegion> regionHelp;const 
          Color tint=active?palette.onAccent:(id==101||id==102)?palette.accent:ink;
          icon(g,id,{box.X+9,box.Y+(id==184?9:0),26,26},tint);
          std::wstring label=helpText(id);auto cut=label.find_first_of(L"\n ·([");if(cut!=std::wstring::npos)label.resize(cut);
-         switch(id){case 100:label=L"새 문서";break;case 104:label=L"실행 취소";break;case 105:label=L"다시 실행";break;case 107:label=L"맞춤";break;case 125:label=L"정렬";break;case molecularAnnotationsCommand:label=L"주석";break;case 155:label=L"원자 색";break;case arrowColorCommand:label=L"화살표 색";break;case rotateToolCommand:label=L"직접 회전";break;case 156:label=L"글자 색";break;case 160:label=L"좌우 반전";break;case 161:label=L"상하 반전";break;case 162:label=L"좌회전";break;case 163:label=L"우회전";break;case 164:label=L"각도";break;case 185:label=L"프로젝트";break;case bondAnimationCommand:label=L"움짤";break;case copyPngCommand:label=L"그림복사";break;case 184:label=L"";break;}
+         switch(id){case 100:label=L"새 문서";break;case 104:label=L"실행 취소";break;case 105:label=L"다시 실행";break;case 107:label=L"맞춤";break;case 125:label=L"정렬";break;case molecularAnnotationsCommand:label=L"주석";break;case 155:label=L"원자 색";break;case arrowColorCommand:label=L"화살표 색";break;case rotateToolCommand:label=L"회전";break;case 156:label=L"글자 색";break;case 160:label=L"좌우";break;case 161:label=L"상하";break;case 162:label=L"반시계";break;case 163:label=L"시계";break;case 164:label=L"각도";break;case 185:label=L"프로젝트";break;case bondAnimationCommand:label=L"움짤";break;case copyPngCommand:label=L"그림복사";break;case 184:label=L"";break;}
          ui::drawLabel(g,label,{box.X-2,box.Y+28,48,15},9.5f,active?palette.onAccent:palette.text,false,true);toolbarX+=48;
      }
  };
