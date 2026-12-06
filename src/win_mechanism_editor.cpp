@@ -66,13 +66,13 @@ struct Editor {
         RECT r{};GetClientRect(window,&r);int w=r.right,h=r.bottom;
         const int side=std::clamp(w/5,190,240),tools=std::clamp(w/5,200,260),left=side+20,right=w-tools-20;
         auto place=[&](int id,int x,int y,int width,int height){MoveWindow(GetDlgItem(window,id),x,y,std::max(1,width),std::max(1,height),TRUE);};
-        place(10,10,10,side,23);place(11,10,35,side,220);place(67,10,71,side,58);ShowWindow(GetDlgItem(window,12),SW_HIDE);ShowWindow(GetDlgItem(window,13),SW_HIDE);place(14,10,132,side,23);place(15,10,157,side,220);place(16,10,193,side,30);place(17,10,228,side-66,30);place(29,side-50,228,60,28);place(28,10,262,side,42);place(18,10,307,side,23);place(19,10,333,side,28);place(64,10,333,side,28);place(21,10,370,side,23);MoveWindow(list,10,400,side,std::max(1,h-470),TRUE);
+        place(10,10,10,side,23);place(11,10,35,side,220);place(67,10,71,side,30);place(68,10,104,side,120);ShowWindow(GetDlgItem(window,12),SW_HIDE);ShowWindow(GetDlgItem(window,13),SW_HIDE);place(14,10,132,side,23);place(15,10,157,side,220);place(16,10,193,side,30);place(17,10,228,side-66,30);place(29,side-50,228,60,28);place(28,10,262,side,42);place(18,10,307,side,23);place(19,10,333,side,28);place(64,10,333,side,28);place(21,10,370,side,23);MoveWindow(list,10,400,side,std::max(1,h-470),TRUE);
         const int sx=w-tools-10,tabWidth=(tools-8)/3,tileWidth=(tools-8)/2,tileHeight=std::clamp((h-300)/5,44,68);
         for(int i=0;i<3;i++)place(70+i,sx+i*(tabWidth+4),10,tabWidth,30);
         const wchar_t* titles[]={L"구조·단계·연결",L"배치·설정",L"보기·원본 비교"};SetDlgItemTextW(window,23,titles[toolPage]);place(23,sx,50,tools,20);
         for(int id:{24,25,26})ShowWindow(GetDlgItem(window,id),SW_HIDE);
-        const std::vector<std::vector<int>> pages={{60,61,62,63,30,32,33,65,66},{34,35,31},{40,41,44,45}};
-        for(int id:{30,31,32,33,34,35,40,41,44,45,60,61,62,63,65,66})ShowWindow(GetDlgItem(window,id),SW_HIDE);
+        const std::vector<std::vector<int>> pages={{60,61,62,63,30,32,69,33,65,66},{34,35,31},{40,41,44,45}};
+        for(int id:{30,31,32,33,34,35,40,41,44,45,60,61,62,63,65,66,69})ShowWindow(GetDlgItem(window,id),SW_HIDE);
         auto& shown=pages[size_t(toolPage)];for(size_t i=0;i<shown.size();i++){place(shown[i],sx+int(i%2)*(tileWidth+8),78+int(i/2)*(tileHeight+8),tileWidth,tileHeight);ShowWindow(GetDlgItem(window,shown[i]),SW_SHOW);}
         SetDlgItemTextW(window,27,L"편집 기록");place(27,sx,h-164,tools,20);place(42,sx,h-138,tileWidth,60);place(43,sx+tileWidth+8,h-138,tileWidth,60);
         place(22,left,10,right-left,36);canvas={left,54,right,h-60};
@@ -92,22 +92,23 @@ struct Editor {
     void sync(bool refreshProperties=true){
         updating=true;auto& r=reaction();
         SendMessageW(list,LB_RESETCONTENT,0,0);
-        listTargets.clear();auto graph=r;makeMechanismGraph(graph);std::set<int> shown,shownEdges;
-        auto addRow=[&](std::wstring label,int slot,int connection){const auto row=SendMessageW(list,LB_ADDSTRING,0,(LPARAM)label.c_str());SendMessageW(list,LB_SETITEMDATA,row,slot>=0?slot+1:-(connection+1));listTargets.push_back({slot,connection});};
+        listTargets.clear();int widest=0;auto graph=r;makeMechanismGraph(graph);std::set<int> shown,shownEdges;
+        auto addRow=[&](std::wstring label,int slot,int connection){const auto row=SendMessageW(list,LB_ADDSTRING,0,(LPARAM)label.c_str());SendMessageW(list,LB_SETITEMDATA,row,slot>=0?slot+1:-(connection+1));listTargets.push_back({slot,connection});HDC dc=GetDC(list);auto previous=SelectObject(dc,font);SIZE size{};GetTextExtentPoint32W(dc,label.c_str(),int(label.size()),&size);widest=std::max(widest,int(size.cx)+16);SelectObject(dc,previous);ReleaseDC(list,dc);};
         std::function<void(int,int)> visit=[&](int node,int depth){if(!shown.insert(node).second)return;
-            addRow(std::wstring(size_t(std::min(depth,6))*2,L' ')+L"□ "+ui::wide(r.slots[size_t(node)].label),node,-1);
+            addRow(std::wstring(size_t(std::min(depth,6))*2,L' ')+L"단계 "+std::to_wstring(node+1)+L"  "+ui::wide(r.slots[size_t(node)].label),node,-1);
             for(size_t i=0;i<graph.links.size();++i)if(graph.links[i].from==node&&shownEdges.insert(int(i)).second){const auto& link=graph.links[i];
-                auto name=link.name.empty()?L"연결 "+std::to_wstring(i+1):ui::wide(link.name);
-                addRow(std::wstring(size_t(std::min(depth,6))*2,L' ')+L"  ↳ "+name+L" · "+ui::wide(r.slots[size_t(link.to)].label),-1,int(i));visit(link.to,depth+1);
+                auto name=i<r.above.size()&&!r.above[i].empty()?ui::wide(r.above[i]):L"연결 "+std::to_wstring(i+1);if(!link.name.empty())name+=L" ("+ui::wide(link.name)+L")";
+                addRow(std::wstring(size_t(std::min(depth,6))*2,L' ')+L"  연결 "+std::to_wstring(i+1)+L"  "+name+(shown.count(link.to)?L" [단계 "+std::to_wstring(link.to+1)+L"로 연결]":L""),-1,int(i));int outgoing=int(std::count_if(graph.links.begin(),graph.links.end(),[&](const auto& l){return l.from==node;}));visit(link.to,depth+(outgoing>1?1:0));
             }};
         for(size_t i=0;i<r.slots.size();++i)if(std::none_of(graph.links.begin(),graph.links.end(),[&](const auto& link){return link.to==int(i);}))visit(int(i),0);
         for(size_t i=0;i<r.slots.size();++i)visit(int(i),0);
         int selected=-1;for(size_t i=0;i<listTargets.size();++i)if(listTargets[i]==std::pair{stage,edge})selected=int(i);
-        SendMessageW(list,LB_SETCURSEL,selected,0);
+        SendMessageW(list,LB_SETHORIZONTALEXTENT,widest,0);SendMessageW(list,LB_SETCURSEL,selected,0);
         int closing=closingEdge();bool open=closing>=0&&contains(r.hiddenArrows,closing);
         int mode=!r.cycleStages.empty()?7:r.circularMerge?5:r.cyclic?(open?6:3):r.explicitConnections()?4:r.vertical?1:r.wrapColumns>0?2:0;
         SendDlgItemMessageW(window,11,CB_SETCURSEL,mode,0);
         SetDlgItemTextW(window,13,ui::wide(r.unit).c_str());
+        SendDlgItemMessageW(window,68,CB_SETCURSEL,r.energySymbol=="ΔE"?1:r.energySymbol=="ΔG"?2:0,0);
         SendDlgItemMessageW(window,15,CB_SETCURSEL,edge>=0?mechanismArrowType(r,size_t(edge)):r.arrowType,0);
         SendDlgItemMessageW(window,17,TBM_SETPOS,TRUE,LONG(std::clamp(mechanismArrowLength(r,draft.style),20.,600.)));
         const std::wstring length=L"화살표 선 길이 (전체, pt)";SetDlgItemTextW(window,29,std::to_wstring(int(mechanismArrowLength(r,draft.style))).c_str());
@@ -162,10 +163,10 @@ struct Editor {
         auto& r=reaction();const bool selected=stage>=0&&size_t(stage)<r.slots.size()&&!comparing;
         for(int id:{60,61,62})EnableWindow(GetDlgItem(window,id),selected||(!comparing&&edge>=0));
         EnableWindow(GetDlgItem(window,65),!comparing&&(edge>=0||(selected&&r.slots.size()>1)));EnableWindow(GetDlgItem(window,66),selected&&r.slots.size()>1);
-        EnableWindow(GetDlgItem(window,33),canBranch());EnableWindow(GetDlgItem(window,63),canInsert());
+        EnableWindow(GetDlgItem(window,69),selected&&!r.cyclic&&!r.circularMerge);EnableWindow(GetDlgItem(window,33),canBranch());EnableWindow(GetDlgItem(window,63),canInsert());
         EnableWindow(GetDlgItem(window,30),!comparing&&(selected||edge>=0));
         EnableWindow(GetDlgItem(window,15),!comparing&&edge>=0);EnableWindow(GetDlgItem(window,64),!comparing&&closingEdge()>=0);
-        for(int id:{11,13,17,19,29,31,32,34,35,67})EnableWindow(GetDlgItem(window,id),!comparing);
+        for(int id:{11,13,17,19,29,31,32,34,35,67,68})EnableWindow(GetDlgItem(window,id),!comparing);
         EnableWindow(GetDlgItem(window,42),!comparing&&!undo.empty());EnableWindow(GetDlgItem(window,43),!comparing&&!redo.empty());
         SetDlgItemTextW(window,22,comparing?L"원본 비교 중 · ‘편집 결과’로 돌아가면 수정할 수 있습니다.":selected?L"그림 영역 선택됨  →  그리기 · 붙여넣기 · 파일 넣기 | 영역 더블클릭: 구조 편집":edge>=0?L"TS 연결 선택됨 → TS 구조 입력 · 이름·에너지 · 분기명 편집":L"① 그림 영역 클릭   ② 그리기 · 붙여넣기 · 파일 넣기   |   +: 단계 추가 · 분기");
     }
@@ -179,6 +180,16 @@ struct Editor {
     void changed(bool refit=true){sync();if(refit)fit();}
     void arrange(){auto& r=reaction();optimizeMechanism(draft,{owner},r.cyclic);}
     int stageAt(Vec point){auto& r=reaction();auto p=world(point);double best=1e30;int result=-1;for(size_t i=0;i<r.slots.size();++i){auto c=reactionSlot(r,i);if(std::abs(p.x-c.x)<=r.slotWidth/2+6/scale&&std::abs(p.y-c.y)<=r.slotHeight/2+6/scale&&(p-c).length()<best){best=(p-c).length();result=int(i);}}return result;}
+    bool selectCaption(Vec point){
+        auto scene=makeScene(draft,measure);const auto p=world(point);
+        for(auto it=scene.items.rbegin();it!=scene.items.rend();++it){const auto& t=*it;
+            if(t.owner!=owner||t.type!=Primitive::Text||t.text.empty()||t.points.empty()||t.textIndex<0)continue;
+            if(t.textRole!=1&&t.textRole!=2&&t.textRole!=3&&t.textRole!=9&&t.textRole!=11)continue;
+            auto a=t.points.front();double width=measure(t.text,t.fontSize,t.font,t.face);
+            if(p.x<a.x-4/scale||p.x>a.x+width+4/scale||p.y<a.y-4/scale||p.y>a.y+t.fontSize*1.4+4/scale)continue;
+            stage=(t.textRole==1||t.textRole==9)?t.textIndex:-1;edge=stage<0?t.textIndex:-1;return true;
+        }return false;
+    }
     int edgeAt(Vec point){auto sc=makeScene(draft,measure);double best=9;int found=-1;
         auto segment=[&](Vec a,Vec b,int edge){a=screen(a);b=screen(b);auto v=b-a;double n=v.x*v.x+v.y*v.y;double t=n>1e-9?std::clamp(((point-a).x*v.x+(point-a).y*v.y)/n,0.,1.):0;double distance=(point-a-v*t).length();if(distance<best){best=distance;found=edge;}};
         for(size_t i=0;i<reaction().links.size();++i)if(!reaction().links[i].members.empty()){const auto b=makeScene(draft.subset(reaction().links[i].members),measure).bounds;const auto p=world(point);if(p.x>=b.x&&p.x<=b.x+b.w&&p.y>=b.y&&p.y<=b.y+b.h)return int(i);}
@@ -187,7 +198,7 @@ struct Editor {
             if(p.type==Primitive::Bezier)for(size_t i=0;i+3<p.points.size();i+=3){Vec previous=p.points[i];for(int j=1;j<=40;++j){double t=j/40.,u=1-t;auto at=p.points[i]*(u*u*u)+p.points[i+1]*(3*u*u*t)+p.points[i+2]*(3*u*t*t)+p.points[i+3]*(t*t*t);segment(previous,at,p.reactionArrow);previous=at;}}
         }return found;
     }
-    void add(int from,bool branch){
+    void add(int from,bool branch,bool downward=false){
         const auto original=reaction();
         if(comparing||from<0||size_t(from)>=original.slots.size()||original.slots.size()>=40||original.links.size()>=100)return;
         if(branch&&(original.circularMerge||original.vertical))return;
@@ -197,7 +208,8 @@ struct Editor {
         r.slots[from].label=(*values)[0];r.slots[from].energy=(*values)[1];
         if(original.cyclic&&!branch){stage=int(splitMechanismLink(r,size_t(from)));r.above[stage]=size_t(from)<original.above.size()?original.above[from]:"";r.below[stage]=size_t(from)<original.below.size()?original.below[from]:"";r.above[size_t(from)]=(*values)[4];r.below[size_t(from)]=(*values)[5];
             if(size_t(from)+1==original.slots.size()&&contains(original.hiddenArrows,from)){r.hiddenArrows.erase(std::remove(r.hiddenArrows.begin(),r.hiddenArrows.end(),from),r.hiddenArrows.end());r.hiddenArrows.push_back(stage);}}
-        else{if(branch)addMechanismBranch(r,size_t(from));else appendMechanismStage(r,false,size_t(from));stage=int(r.slots.size()-1);r.above.back()=(*values)[4];r.below.back()=(*values)[5];}
+        else{if(downward)makeMechanismGraph(r);if(branch)addMechanismBranch(r,size_t(from));else appendMechanismStage(r,false,size_t(from));stage=int(r.slots.size()-1);r.above.back()=(*values)[4];r.below.back()=(*values)[5];}
+        if(downward){r.fixedFrames=true;r.circularMerge=false;Vec next=r.slotGrid[from]+Vec{0,1};while(std::any_of(r.slotGrid.begin(),r.slotGrid.end()-1,[&](Vec p){return (p-next).length()<.5;}))next.y++;r.slotGrid[stage]=next;}
         r.slots[stage].label=(*values)[2];r.slots[stage].energy=(*values)[3];edge=-1;
         commit(std::move(candidate));say(branch?L"분기점 에너지와 새 TS를 함께 추가했습니다. Ctrl+Z: 되돌리기":L"기존 연결을 유지하며 단계를 추가했습니다. Ctrl+Z: 되돌리기");
     }
@@ -275,6 +287,7 @@ struct Editor {
                 if(r.cyclic){int last=int(r.slots.size())-1;r.hiddenArrows.erase(std::remove(r.hiddenArrows.begin(),r.hiddenArrows.end(),last),r.hiddenArrows.end());if(mode==6)r.hiddenArrows.push_back(last);}
                 }
             }
+            if(id==68){int kind=int(SendDlgItemMessageW(window,68,CB_GETCURSEL,0,0));r.energySymbol=kind==1?"ΔE":kind==2?"ΔG":"";}
             if(id==13){wchar_t unit[128]{};GetDlgItemTextW(window,13,unit,128);r.unit=ui::utf8(unit);}
             if(id==15&&edge>=0)setMechanismArrowType(r,size_t(edge),int(SendDlgItemMessageW(window,15,CB_GETCURSEL,0,0)));
             if(id==64){int last=closingEdge();if(last>=0){r.hiddenArrows.erase(std::remove(r.hiddenArrows.begin(),r.hiddenArrows.end(),last),r.hiddenArrows.end());if(SendDlgItemMessageW(window,64,BM_GETCHECK,0,0)!=BST_CHECKED)r.hiddenArrows.push_back(last);}}
@@ -304,7 +317,7 @@ struct Editor {
                     ui::drawLabel(g,L"더블클릭 · 그림 그리기",{box.X+3,box.GetBottom()-20,std::max(1.f,box.Width-6),18},10,Color(255,0,120,110),false,true);g.Restore(clip);
                     g.DrawRectangle(stage==int(i)?&active:&frame,box);
                 }
-                if(r.slots.size()<40&&r.links.size()<100&&!connecting){bool terminal=!r.explicitConnections()?i+1==r.slots.size():std::none_of(r.links.begin(),r.links.end(),[&](auto& l){return l.from==int(i);});if(r.cyclic){plus({box.GetRight()+20,p.y},int(i),-1,false);if(stage==int(i))plus({p.x,box.GetBottom()+mechanismCaptionHeight(r,draft.style)*scale+24},int(i),-1,true);}else if(!r.circularMerge){if(terminal)plus({box.GetRight()+20,p.y},int(i),-1,false);if(!r.vertical)plus({p.x,box.GetBottom()+mechanismCaptionHeight(r,draft.style)*scale+24},int(i),-1,true);}}
+                if(r.slots.size()<40&&r.links.size()<100&&!connecting){bool terminal=!r.explicitConnections()?i+1==r.slots.size():std::none_of(r.links.begin(),r.links.end(),[&](auto& l){return l.from==int(i);});if(r.cyclic){plus({box.GetRight()+20,p.y},int(i),-1,false);if(stage==int(i))plus({p.x,box.GetBottom()+mechanismCaptionHeight(r,draft.style)*scale+24},int(i),-1,true);}else if(!r.circularMerge){if(terminal)plus({box.GetRight()+20,p.y},int(i),-1,false);bool downwardChild=std::any_of(r.links.begin(),r.links.end(),[&](const auto& l){return l.from==int(i)&&l.to>=0&&std::abs(reactionSlot(r,size_t(l.to)).x-reactionSlot(r,i).x)<1&&reactionSlot(r,size_t(l.to)).y>reactionSlot(r,i).y;});plus({p.x-(downwardChild?box.Width/2+20:0),box.GetBottom()+mechanismCaptionHeight(r,draft.style)*scale+24},int(i),-1,true);}}
             }
             if(edge>=0){auto localState=g.Save();transform();Scene selected;for(auto p:sc.items)if(p.owner==owner&&p.reactionArrow==edge){p.color="#008b80";p.width+=1;selected.items.push_back(p);}render(g,selected);g.Restore(localState);if(size_t(edge)<r.links.size()&&!r.links[size_t(edge)].members.empty()){auto bounds=makeScene(draft.subset(r.links[size_t(edge)].members),measure).bounds;const auto at=screen({bounds.x,bounds.y});g.DrawRectangle(&active,float(at.x-4),float(at.y-4),float(bounds.w*scale+8),float(bounds.h*scale+8));}}
             if(connectFrom>=0){auto a=screen(reactionSlot(r,size_t(connectFrom)));g.DrawLine(&active,float(a.x),float(a.y),float(start.x),float(start.y));int target=stageAt(start);if(target>=0&&target!=connectFrom){auto p=screen(reactionSlot(r,size_t(target)));g.DrawEllipse(&active,float(p.x-12),float(p.y-12),24.f,24.f);}}
@@ -313,7 +326,7 @@ struct Editor {
         g.Restore(saved);
     }
     void draw(){PAINTSTRUCT ps{};auto dc=BeginPaint(window,&ps);paint(dc);EndPaint(window,&ps);
-        std::vector<ui::HelpRegion> help;for(size_t i=0;i<pluses.size();i++){auto p=pluses[i].point;help.push_back({UINT_PTR(i+1),{LONG(p.x-11),LONG(p.y-11),LONG(p.x+11),LONG(p.y+11)},pluses[i].branch?L"이 단계에서 새 경로를 분기합니다. 새 단계와 TS 이름·에너지를 입력할 수 있습니다.":L"이 위치에 새 단계를 추가합니다. 적용 전까지 원본 문서는 유지됩니다."});}ui::setRegionHelp(window,help);
+        std::vector<ui::HelpRegion> help;for(size_t i=0;i<pluses.size();i++){auto p=pluses[i].point;help.push_back({UINT_PTR(i+1),{LONG(p.x-11),LONG(p.y-11),LONG(p.x+11),LONG(p.y+11)},pluses[i].branch?L"아래로 직선 추가 또는 분기 추가를 선택합니다.":L"이 위치에 새 단계를 추가합니다. 적용 전까지 원본 문서는 유지됩니다."});}ui::setRegionHelp(window,help);
     }
     void energySettings(){
         if(comparing)return;const auto before=draft;const auto r=reaction();
@@ -345,6 +358,7 @@ struct Editor {
         if(id==30){editText();return;}if(id==31){table();return;}
         if(id==32){connecting=!connecting;connectFrom=-1;say(connecting?L"시작 그림 영역 → 도착 그림 영역을 클릭하거나 드래그하세요. Esc: 종료":L"연결 모드를 종료했습니다.");InvalidateRect(window,nullptr,TRUE);return;}
         if(id==33){if(canBranch())add(stage,true);return;}
+        if(id==69){if(stage>=0&&!reaction().cyclic&&!reaction().circularMerge)add(stage,false,true);return;}
         if(id==35){auto& r=reaction();auto result=ui::form(window,L"여백·글자·자동 길이",{{L"줄 사이 여백 (pt)",number(r.rowGap)},{L"글자 크기 (pt, 0: 자동)",number(r.captionFontSize)},{L"화살표 길이",r.arrowLength==0?"0":"1",false,{L"설명에 맞춰 자동",L"현재 슬라이더 값 유지"}},{L"삭제한 순환 화살표","0",false,{L"현재 상태 유지",L"모두 복원"}}});if(result){double gap=numeric((*result)[0],0,4000),fontSize=numeric((*result)[1],0,100);checkpoint();r.rowGap=gap;r.captionFontSize=fontSize;if((*result)[2]=="0")r.arrowLength=0;if((*result)[3]=="1")r.hiddenArrows.clear();arrange();changed();}return;}
         if(id==34){checkpoint();arrange();changed();say(L"자동 정렬했습니다. Ctrl+Z: 되돌리기");return;}
     }
@@ -360,7 +374,7 @@ struct Editor {
         if(draw.CtlID==IDOK||draw.CtlID==IDCANCEL){colors.draw(draw,draw.CtlID==IDOK);return;}
         int symbol=121;switch(draw.CtlID){case 67:symbol=137;break;case 60:symbol=186;break;case 61:symbol=123;break;case 62:symbol=124;break;case 63:symbol=143;break;case 65:symbol=144;break;case 66:symbol=146;break;case 31:symbol=131;break;case 32:symbol=145;break;case 33:symbol=169;break;case 34:symbol=125;break;case 35:symbol=127;break;case 40:symbol=140;break;case 41:symbol=107;break;case 42:symbol=104;break;case 43:symbol=105;break;case 44:case 45:symbol=107;break;}
         if(draw.CtlID==44||draw.CtlID==45){Pen mark(fg,1.8f);float x=box.X+box.Width/2-3,y=box.Y+17;g.DrawEllipse(&mark,x-9,y-9,18.f,18.f);g.DrawLine(&mark,x+7,y+7,x+15,y+15);g.DrawLine(&mark,x-4,y,x+4,y);if(draw.CtlID==44)g.DrawLine(&mark,x,y-4,x,y+4);}
-        else if(draw.CtlID==67)ui::drawLabel(g,L"ΔE / ΔG",{box.X+4,box.Y+6,box.Width-8,25},18,fg,true,true);
+        else if(draw.CtlID==67){ui::drawLabel(g,L"에너지 단위 설정",tile,12,fg,false,true);return;}
         else icon(g,symbol,{box.X+(box.Width-26)/2,box.Y+4,26,26},fg);
         wchar_t label[128]{};GetWindowTextW(draw.hwndItem,label,128);ui::drawLabel(g,label,{box.X+2,box.GetBottom()-19,box.Width-4,16},10,fg,active,true);
         if(draw.itemState&ODS_FOCUS){Pen outline(p.accent,1);g.DrawRectangle(&outline,box.X+1,box.Y+1,box.Width-2,box.Height-2);}
@@ -374,8 +388,10 @@ struct Editor {
             self->font=CreateFontW(-15,0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,ui::interfaceFont());
             self->control(L"STATIC",L"배치 · 그림에서 직접 이동 가능",10);
             self->control(L"COMBOBOX",L"",11,CBS_DROPDOWNLIST|WS_VSCROLL|WS_TABSTOP);
-            for(auto label:{L"→ 직선",L"↓ 세로",L"↪ 여러 줄",L"⟳ 촉매 순환",L"⑂ 분기 · 자유 배치",L"⤵ 원형 분기·합류",L"◯ 원형 · 마지막 연결 없음",L"⟳ 촉매 순환 · 외부 분기"})SendDlgItemMessageW(h,11,CB_ADDSTRING,0,(LPARAM)label);
-            self->control(L"BUTTON",L"에너지 표기·단위",67,BS_OWNERDRAW|WS_TABSTOP);self->control(L"STATIC",L"에너지 단위",12);
+            for(auto label:{L"→ 직선",L"↓ 세로",L"↪ 여러 줄",L"⟳ 촉매 순환",L"직접 배치",L"⤵ 원형 분기·합류",L"◯ 원형 · 마지막 연결 없음",L"⟳ 촉매 순환 · 외부 분기"})SendDlgItemMessageW(h,11,CB_ADDSTRING,0,(LPARAM)label);
+            self->control(L"BUTTON",L"에너지 표기·단위",67,BS_OWNERDRAW|WS_TABSTOP);
+            self->control(L"COMBOBOX",L"",68,CBS_DROPDOWNLIST|WS_VSCROLL|WS_TABSTOP);
+            for(auto label:{L"종류 선택 (현재: 단위만)",L"ΔE",L"ΔG"})SendDlgItemMessageW(h,68,CB_ADDSTRING,0,(LPARAM)label);self->control(L"STATIC",L"에너지 단위",12);
             self->control(L"COMBOBOX",L"",13,CBS_DROPDOWN|WS_VSCROLL|WS_TABSTOP);
             for(auto label:{L"kcal mol^{-1}",L"kJ mol^{-1}",L"eV",L"단위 숨김"})SendDlgItemMessageW(h,13,CB_ADDSTRING,0,(LPARAM)label);
             self->control(L"STATIC",L"화살표 모양",14);self->control(L"COMBOBOX",L"",15,CBS_DROPDOWNLIST|WS_TABSTOP);
@@ -383,9 +399,9 @@ struct Editor {
             self->control(L"STATIC",L"화살표 길이",16);self->control(TRACKBAR_CLASSW,L"",17,TBS_HORZ|TBS_NOTICKS|WS_TABSTOP);SendDlgItemMessageW(h,17,TBM_SETRANGE,TRUE,MAKELONG(20,600));
             self->control(L"STATIC",L"여러 줄 · 한 줄의 그림 수 (1~40)",18);self->control(L"EDIT",L"3",19,WS_BORDER|ES_NUMBER|WS_TABSTOP);
             const wchar_t* tools[]={L"이름·에너지",L"데이터 편집",L"연결하기",L"분기 추가",L"자동 정렬",L"추가 설정"};for(int i=0;i<6;++i)self->control(L"BUTTON",tools[i],30+i,BS_OWNERDRAW|WS_TABSTOP);
-            self->list=self->control(L"LISTBOX",L"",20,LBS_NOTIFY|LBS_NOINTEGRALHEIGHT|WS_VSCROLL|WS_TABSTOP);
+            self->list=self->control(L"LISTBOX",L"",20,LBS_NOTIFY|LBS_NOINTEGRALHEIGHT|LBS_OWNERDRAWFIXED|LBS_HASSTRINGS|WS_VSCROLL|WS_HSCROLL|WS_TABSTOP);
             const wchar_t* tools2[]={L"원본 비교",L"화면 맞춤",L"되돌리기",L"다시 실행",L"확대 +",L"축소 −"};for(int i=0;i<6;++i)self->control(L"BUTTON",tools2[i],40+i,BS_OWNERDRAW|WS_TABSTOP);
-            self->control(L"STATIC",L"구조·연결 · 선택하여 편집",21);self->control(L"STATIC",L"",28);self->control(L"EDIT",L"",29,WS_BORDER|ES_NUMBER|WS_TABSTOP);
+            self->control(L"STATIC",L"단계·연결 (더블클릭 편집)",21);self->control(L"STATIC",L"",28);self->control(L"EDIT",L"",29,WS_BORDER|ES_NUMBER|WS_TABSTOP);
             self->control(L"EDIT",L"",87,WS_BORDER|WS_TABSTOP|ES_AUTOHSCROLL);self->control(L"STATIC",L"분기명",88);
             self->control(L"BUTTON",L"⟳ 마지막 → 처음 연결",64,BS_AUTOCHECKBOX|WS_TABSTOP);
             const wchar_t* groups[]={L"구조 입력",L"단계 · 연결",L"배치 · 설정",L"보기",L"편집 기록"};for(int i=0;i<5;++i)self->control(L"STATIC",groups[i],23+i);
@@ -393,7 +409,7 @@ struct Editor {
             for(int i=0;i<3;++i){self->control(L"EDIT",L"",80+i,WS_BORDER|WS_TABSTOP|ES_AUTOHSCROLL);self->control(L"STATIC",i==0?L"이름":i==1?L"에너지":L"곡률",83+i,SS_ENDELLIPSIS);}
             self->control(L"STATIC",L"선택 항목 · 즉시 미리보기",86,SS_ENDELLIPSIS);
             const wchar_t* drawingTools[]={L"그림 그리기",L"붙여넣기",L"파일 넣기",L"중간체 삽입"};for(int i=0;i<4;++i)self->control(L"BUTTON",drawingTools[i],60+i,BS_OWNERDRAW|WS_TABSTOP);
-            self->control(L"BUTTON",L"단계·연결 삭제",65,BS_OWNERDRAW|WS_TABSTOP);self->control(L"BUTTON",L"단계 합치기",66,BS_OWNERDRAW|WS_TABSTOP);
+            self->control(L"BUTTON",L"단계·연결 삭제",65,BS_OWNERDRAW|WS_TABSTOP);self->control(L"BUTTON",L"단계 합치기",66,BS_OWNERDRAW|WS_TABSTOP);self->control(L"BUTTON",L"아래로 직선 추가",69,BS_OWNERDRAW|WS_TABSTOP);
             const wchar_t* toolPages[]={L"구조",L"배치",L"보기"};for(int i=0;i<3;i++)self->control(L"BUTTON",toolPages[i],70+i,BS_OWNERDRAW|WS_TABSTOP);
             self->tooltip=CreateWindowExW(WS_EX_TOPMOST,TOOLTIPS_CLASSW,nullptr,WS_POPUP|TTS_ALWAYSTIP|TTS_NOPREFIX,0,0,0,0,h,nullptr,GetModuleHandleW(nullptr),nullptr);
             SendMessageW(self->tooltip,TTM_SETMAXTIPWIDTH,0,340);
@@ -407,23 +423,29 @@ struct Editor {
         case WM_PAINT:self->draw();return 0;
         case WM_PRINTCLIENT:self->paint((HDC)wp);return 0;
         case WM_CTLCOLORSTATIC:case WM_CTLCOLOREDIT:case WM_CTLCOLORLISTBOX:return self->colors.control(msg,(HDC)wp);
-        case WM_DRAWITEM:self->drawButton(*reinterpret_cast<DRAWITEMSTRUCT*>(lp));return TRUE;
+        case WM_MEASUREITEM:{auto* item=reinterpret_cast<MEASUREITEMSTRUCT*>(lp);if(item->CtlID==20){item->itemHeight=28;return TRUE;}break;}
+        case WM_DRAWITEM:{auto& item=*reinterpret_cast<DRAWITEMSTRUCT*>(lp);if(item.CtlID==20){if(item.itemID==UINT(-1))return TRUE;const auto& p=appearance::palette();Graphics g(item.hDC);bool active=item.itemState&ODS_SELECTED;SolidBrush brush(active?p.accent:p.panel);g.FillRectangle(&brush,RectF(float(item.rcItem.left),float(item.rcItem.top),float(item.rcItem.right-item.rcItem.left),float(item.rcItem.bottom-item.rcItem.top)));std::wstring text(size_t(SendMessageW(item.hwndItem,LB_GETTEXTLEN,item.itemID,0))+1,0);SendMessageW(item.hwndItem,LB_GETTEXT,item.itemID,(LPARAM)text.data());bool stage=int(item.itemData)>0;ui::drawLabel(g,text.c_str(),{float(item.rcItem.left+6),float(item.rcItem.top+3),float(item.rcItem.right-item.rcItem.left-12),22},stage?12.f:11.f,active?p.onAccent:stage?p.text:p.muted,stage,false);return TRUE;}self->drawButton(item);return TRUE;}
         case WM_COMMAND:{int id=LOWORD(wp),code=HIWORD(wp);
             if(id>=70&&id<=72&&code==BN_CLICKED){self->toolPage=id-70;self->layout(false);return 0;}
             if((id>=80&&id<=82)||id==87){if(code==EN_SETFOCUS)self->propertyGesture=0;if(code==EN_CHANGE)self->propertyChanged(id);return 0;}
             if(id==20&&code==LBN_SELCHANGE&&!self->updating){int row=int(SendMessageW(self->list,LB_GETCURSEL,0,0));if(row<0||size_t(row)>=self->listTargets.size())return 0;self->stage=self->listTargets[size_t(row)].first;self->edge=self->listTargets[size_t(row)].second;self->syncProperties();self->updateActions();self->layout();return 0;}
             if(id==20&&code==LBN_DBLCLK){self->editText();return 0;}
-            if((id==11||id==13||id==15)&&(code==CBN_SELCHANGE||code==CBN_EDITCHANGE)){if(id==13&&code==CBN_SELCHANGE){int n=int(SendDlgItemMessageW(h,13,CB_GETCURSEL,0,0));wchar_t text[128]{};SendDlgItemMessageW(h,13,CB_GETLBTEXT,n,(LPARAM)text);SetDlgItemTextW(h,13,n==3?L"":text);}self->setting(id);return 0;}
+            if((id==11||id==13||id==15||id==68)&&(code==CBN_SELCHANGE||code==CBN_EDITCHANGE)){if(id==13&&code==CBN_SELCHANGE){int n=int(SendDlgItemMessageW(h,13,CB_GETCURSEL,0,0));wchar_t text[128]{};SendDlgItemMessageW(h,13,CB_GETLBTEXT,n,(LPARAM)text);SetDlgItemTextW(h,13,n==3?L"":text);}self->setting(id);return 0;}
             if(id==64&&code==BN_CLICKED){self->setting(id);return 0;}
             if(id==29&&code==EN_KILLFOCUS&&!self->updating){wchar_t number[32]{};GetDlgItemTextW(h,29,number,32);try{const int value=int(numeric(ui::utf8(number),20,600));self->lengthInvalid=false;self->length(value,true);}catch(const std::exception&){self->lengthInvalid=true;self->say(L"화살표 길이는 20~600 pt의 숫자로 입력하세요.");}return 0;}
             if(id==19&&code==EN_KILLFOCUS){self->setting(id);return 0;}
             if(code==BN_CLICKED)self->action(id);return 0;}
         case WM_HSCROLL:if((HWND)lp==GetDlgItem(h,17)){const int code=LOWORD(wp);if(!self->lengthGesture){self->checkpoint();self->lengthGesture=true;}self->length(int(SendDlgItemMessageW(h,17,TBM_GETPOS,0,0)),false);if(code==TB_ENDTRACK)self->lengthGesture=false;}return 0;
         case WM_LBUTTONDOWN:{Vec point{double(GET_X_LPARAM(lp)),double(GET_Y_LPARAM(lp))};POINT pt{LONG(point.x),LONG(point.y)};if(!PtInRect(&self->canvas,pt)||self->comparing)return 0;
-            for(auto button:self->pluses)if((button.point-point).length()<11){self->add(button.stage,button.branch);return 0;}
+            for(auto button:self->pluses)if((button.point-point).length()<11){
+                if(button.branch&&!self->reaction().cyclic){HMENU menu=CreatePopupMenu();AppendMenuW(menu,MF_STRING,1,L"아래로 직선 추가");AppendMenuW(menu,self->canBranch()||!self->reaction().vertical?MF_STRING:MF_STRING|MF_GRAYED,2,L"분기 추가");POINT at{LONG(point.x),LONG(point.y)};ClientToScreen(h,&at);int choice=TrackPopupMenu(menu,TPM_RETURNCMD|TPM_NONOTIFY,at.x,at.y,0,h,nullptr);DestroyMenu(menu);if(choice)self->add(button.stage,choice==2,choice==1);
+                }else self->add(button.stage,button.branch);return 0;}
             int stage=self->stageAt(point);if(self->connecting){if(stage<0){self->say(L"그림 영역 안에서 시작·도착을 지정하세요.");return 0;}if(self->connectFrom>=0&&self->connectFrom!=stage){self->checkpoint();connectMechanismStages(self->reaction(),self->connectFrom,stage);self->connectFrom=-1;self->changed(false);self->say(L"연결했습니다. 다른 두 단계를 선택하거나 Esc로 연결 모드를 종료하세요.");return 0;}self->connectFrom=stage;self->start=point;SetCapture(h);InvalidateRect(h,nullptr,TRUE);return 0;}
-            self->stage=stage;self->edge=stage<0?self->edgeAt(point):-1;self->sync();SetFocus(h);
+            self->stage=stage;self->edge=stage<0?self->edgeAt(point):-1;if(stage<0)self->selectCaption(point);self->sync();SetFocus(h);
             if(stage>=0){self->dragStage=stage;self->down=self->dragPoint=point;self->start=reactionSlot(self->reaction(),size_t(stage));SetCapture(h);}return 0;}
+        case WM_CONTEXTMENU:{if((HWND)wp!=self->list||self->comparing)break;
+            POINT at{GET_X_LPARAM(lp),GET_Y_LPARAM(lp)};if(at.x!=-1){POINT local=at;ScreenToClient(self->list,&local);auto hit=SendMessageW(self->list,LB_ITEMFROMPOINT,0,MAKELPARAM(local.x,local.y));if(HIWORD(hit))return 0;SendMessageW(self->list,LB_SETCURSEL,LOWORD(hit),0);SendMessageW(h,WM_COMMAND,MAKEWPARAM(20,LBN_SELCHANGE),0);}else{GetCursorPos(&at);}
+            HMENU menu=CreatePopupMenu();AppendMenuW(menu,MF_STRING,30,L"이름·에너지 편집");AppendMenuW(menu,MF_STRING,60,L"구조 편집");AppendMenuW(menu,self->stage>=0&&!self->reaction().cyclic&&!self->reaction().circularMerge?MF_STRING:MF_STRING|MF_GRAYED,69,L"아래로 직선 추가");AppendMenuW(menu,self->canBranch()?MF_STRING:MF_STRING|MF_GRAYED,33,L"분기 추가");AppendMenuW(menu,MF_STRING,65,L"단계·연결 삭제");int choice=TrackPopupMenu(menu,TPM_RETURNCMD|TPM_NONOTIFY,at.x,at.y,0,h,nullptr);DestroyMenu(menu);if(choice)self->action(choice);return 0;}
         case WM_RBUTTONDOWN:{POINT point{GET_X_LPARAM(lp),GET_Y_LPARAM(lp)};if(PtInRect(&self->canvas,point)){self->rightDragging=true;self->panDown={double(point.x),double(point.y)};self->panOffset=self->offset;SetCapture(h);}return 0;}
         case WM_RBUTTONUP:self->rightDragging=false;if(GetCapture()==h)ReleaseCapture();return 0;
         case WM_CAPTURECHANGED:self->rightDragging=false;return 0;
@@ -431,7 +453,7 @@ struct Editor {
         case WM_LBUTTONUP:{Vec point{double(GET_X_LPARAM(lp)),double(GET_Y_LPARAM(lp))};ReleaseCapture();
             if(self->connecting&&self->connectFrom>=0){int target=self->stageAt(point);if(target>=0&&target!=self->connectFrom){self->checkpoint();connectMechanismStages(self->reaction(),self->connectFrom,target);self->connectFrom=-1;self->changed(false);self->say(L"연결했습니다. 화살표 클릭 → Delete: 삭제 · 자동 정렬: 재배치");}return 0;}
             if(self->dragStage>=0){int moved=self->dragStage;self->dragStage=-1;if((point-self->down).length()>3){self->checkpoint();auto& r=self->reaction();makeMechanismGraph(r);r.fixedFrames=true;r.circularMerge=false;auto delta=(point-self->down)*(1/self->scale);double stepX=r.spacing;double stepY=r.slotHeight+std::max(r.rowGap,mechanismCaptionHeight(r,Style{})+80);auto originalPosition=reactionSlot(r,size_t(moved));r.slotGrid[moved]=r.slotGrid[moved]+Vec{delta.x/std::max(1.,stepX),delta.y/std::max(1.,stepY)};self->draft.translate(r.slots[moved].members,reactionSlot(r,size_t(moved))-originalPosition);self->arrange();self->changed(false);self->say(L"그림 영역을 이동했습니다. Ctrl+Z: 되돌리기");}}return 0;}
-        case WM_LBUTTONDBLCLK:{Vec point{double(GET_X_LPARAM(lp)),double(GET_Y_LPARAM(lp))};int hit=self->stageAt(point);if(hit>=0){self->stage=hit;self->edge=-1;self->structure(60);}else{self->stage=-1;self->edge=self->edgeAt(point);if(self->edge>=0){if(size_t(self->edge)<self->reaction().links.size()&&!self->reaction().links[size_t(self->edge)].members.empty())self->structure(60);else self->editText();}}return 0;}
+        case WM_LBUTTONDBLCLK:{if(self->comparing)return 0;Vec point{double(GET_X_LPARAM(lp)),double(GET_Y_LPARAM(lp))};if(self->selectCaption(point)){self->editText();self->sync();return 0;}int hit=self->stageAt(point);if(hit>=0){self->stage=hit;self->edge=-1;self->structure(60);}else{self->stage=-1;self->edge=self->edgeAt(point);if(self->edge>=0){if(size_t(self->edge)<self->reaction().links.size()&&!self->reaction().links[size_t(self->edge)].members.empty())self->structure(60);else self->editText();}}return 0;}
         case WM_MOUSEWHEEL:{POINT p{GET_X_LPARAM(lp),GET_Y_LPARAM(lp)};ScreenToClient(h,&p);if(PtInRect(&self->canvas,p)){Vec before=self->world({double(p.x),double(p.y)});self->scale=std::clamp(self->scale*(GET_WHEEL_DELTA_WPARAM(wp)>0?1.15:1/1.15),.03,6.);self->offset=Vec{double(p.x),double(p.y)}-before*self->scale;InvalidateRect(h,nullptr,TRUE);}return 0;}
         case WM_CLOSE:DestroyWindow(h);return 0;
         }}catch(const std::exception& error){const bool internal=dynamic_cast<const std::out_of_range*>(&error)!=nullptr;self->say(internal?L"선택한 항목이 바뀌었습니다. 그림 영역이나 연결을 다시 선택하세요.":ui::wide(error.what()).c_str());}

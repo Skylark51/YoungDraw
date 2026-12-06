@@ -37,6 +37,10 @@ void CALLBACK chooseEnergy(HWND editor,UINT,UINT_PTR timer,DWORD){
     HWND form=nullptr;while((form=FindWindowExW(nullptr,form,L"YoungDrawForm",L"에너지 표기·단위")))if(GetWindow(form,GW_OWNER)==editor)break;if(!form)return;KillTimer(editor,timer);std::cerr<<"Energy dialog found\n";
     SendDlgItemMessageW(form,20002,BM_CLICK,0,0);std::cerr<<"Energy preset clicked\n";SetDlgItemTextW(form,101,L"eV");PostMessageW(form,WM_COMMAND,IDOK,0);std::cerr<<"Energy apply posted\n";
 }
+void CALLBACK fillCaption(HWND editor,UINT,UINT_PTR timer,DWORD){
+    HWND form=nullptr;while((form=FindWindowExW(nullptr,form,L"YoungDrawForm",nullptr)))if(GetWindow(form,GW_OWNER)==editor)break;
+    if(!form)return;KillTimer(editor,timer);SetDlgItemTextW(form,100,L"Edited caption");PostMessageW(form,WM_COMMAND,IDOK,0);
+}
 void addBranch(HWND editor){SetTimer(editor,2,20,fillMetadata);command(editor,33);}
 void CALLBACK drive(HWND owner,UINT,UINT_PTR timer,DWORD){
     HWND editor=nullptr;while((editor=FindWindowExW(nullptr,editor,L"YoungDrawMechanismEditor",nullptr))){DWORD pid=0;GetWindowThreadProcessId(editor,&pid);if(pid==GetCurrentProcessId()&&GetWindow(editor,GW_OWNER)==owner)break;}
@@ -49,6 +53,25 @@ void CALLBACK drive(HWND owner,UINT,UINT_PTR timer,DWORD){
         for(int id:{30,31,32,33,34,35,40,41,42,43,44,45,60,61,62,63,64,65,66,70,71,72,IDOK,IDCANCEL})check(ui::hasButtonHelp(GetDlgItem(editor,id)),"all mechanism buttons have descriptive tooltip registration");
         check(childRect(editor,60).left>childRect(editor,22).right,"mechanism tools occupy their own right sidebar");
         command(editor,71);check(IsWindowVisible(GetDlgItem(editor,34))&&!IsWindowVisible(GetDlgItem(editor,60)),"layout tab groups its controls");command(editor,72);check(IsWindowVisible(GetDlgItem(editor,40)),"view tab groups preview controls");command(editor,70);
+        if(phase==10){
+            select(editor,2);check(IsWindowVisible(GetDlgItem(editor,69))&&IsWindowEnabled(GetDlgItem(editor,69)),"downward continuation is directly available");
+            SetTimer(editor,2,20,fillMetadata);command(editor,69);check(stageCount(list)==4,"downward continuation creates exactly one stage");
+            command(editor,42);check(stageCount(list)==3,"downward continuation undoes in one action");command(editor,43);
+            SendDlgItemMessageW(editor,68,CB_SETCURSEL,1,0);SendMessageW(editor,WM_COMMAND,MAKEWPARAM(68,CBN_SELCHANGE),0);
+            RECT outer{};GetWindowRect(editor,&outer);Gdiplus::Bitmap full(outer.right-outer.left,outer.bottom-outer.top,PixelFormat32bppARGB);{Gdiplus::Graphics graphics(&full);auto dc=graphics.GetHDC();SendMessageW(editor,WM_PRINT,(WPARAM)dc,PRF_CLIENT|PRF_CHILDREN|PRF_ERASEBKGND);graphics.ReleaseHDC(dc);}
+            CLSID png={0x557cf406,0x1a04,0x11d3,{0x9a,0x73,0x00,0x00,0xf8,0x1e,0xf3,0x2e}};full.Save(L"mechanism-workflow.png",&png);
+            PostMessageW(editor,WM_COMMAND,IDOK,0);return;
+        }
+        if(phase==11||phase==12){
+            select(editor,0);Picture frame(editor);auto box=frame.selectedBox(editor);auto source=mechanismDemo();auto& r=source.reactions.front();
+            double scale=double(box.right-box.left)/r.slotWidth;auto origin=Vec{double(box.left+box.right)/2,double(box.top+box.bottom)/2}-reactionSlot(r,0)*scale;
+            auto scene=makeScene(source,measure);bool clicked=false;
+            for(const auto& item:scene.items)if(item.owner==r.id&&item.type==Primitive::Text&&item.textIndex==0&&item.textRole==(phase==11?1:2)&&!item.text.empty()){
+                auto at=(item.points.front()+Vec{measure(item.text,item.fontSize,item.font,item.face)*.5,item.fontSize*.5})*scale+origin;
+                SetTimer(editor,900,20,fillCaption);SendMessageW(editor,WM_LBUTTONDBLCLK,MK_LBUTTON,MAKELPARAM(int(at.x),int(at.y)));KillTimer(editor,900);clicked=true;break;
+            }
+            check(clicked,"rendered name and Step captions are directly addressable");PostMessageW(editor,WM_COMMAND,IDOK,0);return;
+        }
         if(phase==8){
             check(IsWindowVisible(GetDlgItem(editor,67))&&childRect(editor,67).right<childRect(editor,22).left,"energy notation is an icon on the left sidebar");
             std::cerr<<"Opening energy settings\n";SetTimer(editor,905,10,chooseEnergy);command(editor,67);KillTimer(editor,905);std::cerr<<"Energy settings returned\n";
@@ -153,6 +176,13 @@ int main(){
         check(r.slots[0].energy=="-7.5"&&r.slots.back().label=="New intermediate"&&r.slots.back().energy=="-12.8"&&r.above.back()=="TS-branch"&&r.below.back()=="18.4","branch point, new intermediate and TS names and energies survive apply");
         auto scene=makeScene(*applied);for(const auto& label:{"Branch point","-7.5","New intermediate","-12.8","TS-branch","18.4"})check(std::any_of(scene.items.begin(),scene.items.end(),[&](const auto& item){return item.text==label;}),"branch point and TS names/energies are visibly rendered");
         check(r.arrowLength==220&&r.unit=="eV","slider and unit settings survive apply");check(toNative(source)==before,"editor never mutates its source document");
+        phase=10;auto downward=run(owner,source);check(downward.has_value(),"downward edit applies");
+        const auto& down=downward->reactions.front();auto a=reactionSlot(down,2),b=reactionSlot(down,3);check(std::abs(a.x-b.x)<.01&&b.y>a.y,"downward continuation stays in the source column");
+        auto path=mechanismLinkPath(down,down.links.size()-1,downward->style);check(path.size()==2&&std::abs(path.front().x-path.back().x)<.01,"downward arrow is a straight vertical segment");
+        check(down.energySymbol=="ΔE","visible energy kind selector updates the header");
+        for(const auto& saved:{fromNative(toNative(*downward)),fromCdxml(toCdxml(*downward))}){const auto& r=saved.reactions.front();check(r.energySymbol=="ΔE"&&std::abs(reactionSlot(r,2).x-reactionSlot(r,3).x)<.01,"energy kind and downward layout round-trip");}
+        phase=11;auto named=run(owner,source);check(named&&named->reactions.front().slots.front().label=="Edited caption","double click edits the stage name");
+        phase=12;auto stepped=run(owner,source);check(stepped&&stepped->reactions.front().above.front()=="Edited caption","double click edits Step text independently of structure");
         phase=8;auto energy=run(owner,source);check(energy&&energy->reactions.front().energySymbol=="ΔG"&&energy->reactions.front().unit=="eV"&&energy->reactions.front().slots.front().energy==source.reactions.front().slots.front().energy,"delta notation and panning preserve mechanism energy data");
         for(const auto& saved:{fromNative(toNative(*energy)),fromCdxml(toCdxml(*energy))})check(saved.reactions.front().energySymbol=="ΔG","mechanism delta notation persists");
         auto branchSource=source;addMechanismBranch(branchSource.reactions.front(),0);MechanismEditorCallbacks tsCallbacks;tsCallbacks.editStructure=[](const Document& current,HWND)->std::optional<Document>{check(current.atoms.empty(),"a new TS structure starts empty");Document fragment;fragment.addAtom({0,0},8);return fragment;};
