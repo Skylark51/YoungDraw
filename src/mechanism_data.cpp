@@ -102,6 +102,15 @@ Vec mechanismLinkCaption(const Reaction& r,size_t index,const Style& style){
     return (path[path.size()-2]+path.back())*.5;
 }
 
+Vec mechanismStructureCenter(const Reaction& r,size_t index,const Style& style,double width,double height){
+    Vec caption=mechanismLinkCaption(r,index,style);double font=mechanismFontSize(r,style);
+    const auto& link=r.links.at(index);
+    if(link.from>=0){auto chord=reactionSlot(r,size_t(link.to))-reactionSlot(r,size_t(link.from));
+        if(std::abs(chord.y)>std::abs(chord.x))return caption+Vec{width/2+font*3,0};
+    }
+    return caption-Vec{0,font*3+height/2};
+}
+
 double mechanismFontSize(const Reaction& r,const Style& style){return r.captionFontSize>0?r.captionFontSize:style.fontSize;}
 double mechanismArrowMargin(const Reaction& r,const Style& style){return std::max(14.,mechanismFontSize(r,style)*.8);}
 double mechanismCaptionHeight(const Reaction& r,const Style& style){
@@ -138,7 +147,7 @@ double mechanismArrowLength(const Reaction& r,const Style& style){
         }catch(...){measure(raw);}
     };
     for(auto& raw:r.above){auto caption=transitionCaption(raw);measure(caption.description);measure(caption.name);}
-    for(const auto& link:r.links)measure(link.name);
+    for(const auto& link:r.links){measure(link.name);if(link.structureSpace||!link.members.empty())widest=std::max(widest,r.slotWidth);}
     for(auto& raw:r.below)measureEnergy(raw);
     return std::max(font*3.,widest+font*.6);
 }

@@ -61,6 +61,7 @@ struct MechanismLink {
     std::vector<int> members;
     double bend=0; // Signed quadratic control offset as a fraction of the chord length.
     std::string name; // Optional branch name displayed with its connection.
+    bool structureSpace=false; // Optional empty TS drawing area; editor-only when unfilled.
 };
 struct Object {
     int id=0; ObjectKind kind=ObjectKind::Line; std::vector<Vec> points;

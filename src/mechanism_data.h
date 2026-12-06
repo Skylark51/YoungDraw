@@ -10,6 +10,7 @@ struct MechanismArc {
 std::optional<MechanismArc> mechanismLinkArc(const Reaction&,size_t,const Style&);
 std::vector<Vec> mechanismLinkPath(const Reaction&,size_t,const Style&);
 Vec mechanismLinkCaption(const Reaction&,size_t,const Style&);
+Vec mechanismStructureCenter(const Reaction&,size_t,const Style&,double width,double height);
 struct SpinEnergy {double spin=0;std::string value;};
 double mechanismCycleNodeRadius(const Reaction&,const Style&);
 Vec mechanismCycleTransitionPosition(const Reaction&,size_t,const Style&,double radius);

@@ -16,6 +16,11 @@ void command(HWND window,int id){SendMessageW(window,WM_COMMAND,MAKEWPARAM(id,BN
 int stageCount(HWND list){int count=0;for(int i=0;i<int(SendMessageW(list,LB_GETCOUNT,0,0));++i)if(int(SendMessageW(list,LB_GETITEMDATA,i,0))>0)++count;return count;}
 void select(HWND editor,int row){auto list=GetDlgItem(editor,20);for(int i=0;i<int(SendMessageW(list,LB_GETCOUNT,0,0));++i)if(int(SendMessageW(list,LB_GETITEMDATA,i,0))==row+1){row=i;break;}SendDlgItemMessageW(editor,20,LB_SETCURSEL,row,0);SendMessageW(editor,WM_COMMAND,MAKEWPARAM(20,LBN_SELCHANGE),0);}
 RECT childRect(HWND editor,int id){RECT r{};GetWindowRect(GetDlgItem(editor,id),&r);MapWindowPoints(nullptr,editor,(POINT*)&r,2);return r;}
+void saveEditor(HWND editor,const wchar_t* path){
+    RECT bounds{};GetWindowRect(editor,&bounds);Gdiplus::Bitmap bitmap(bounds.right-bounds.left,bounds.bottom-bounds.top,PixelFormat32bppARGB);
+    {Gdiplus::Graphics graphics(&bitmap);auto dc=graphics.GetHDC();SendMessageW(editor,WM_PRINT,(WPARAM)dc,PRF_CLIENT|PRF_CHILDREN|PRF_ERASEBKGND);graphics.ReleaseHDC(dc);}
+    CLSID png={0x557cf406,0x1a04,0x11d3,{0x9a,0x73,0x00,0x00,0xf8,0x1e,0xf3,0x2e}};check(bitmap.Save(path,&png)==Gdiplus::Ok,"save isolated editor capture");
+}
 // Render our test window directly: no desktop capture or user-app interaction.
 struct Picture {
     Gdiplus::Bitmap bitmap;
@@ -50,9 +55,35 @@ void CALLBACK drive(HWND owner,UINT,UINT_PTR timer,DWORD){
     try{
         std::cerr<<"Mechanism UI phase "<<phase<<" tick "<<tick<<"\n";
         auto list=GetDlgItem(editor,20);
-        for(int id:{30,31,32,33,34,35,40,41,42,43,44,45,60,61,62,63,64,65,66,70,71,72,IDOK,IDCANCEL})check(ui::hasButtonHelp(GetDlgItem(editor,id)),"all mechanism buttons have descriptive tooltip registration");
+        for(int id:{30,31,32,33,34,35,40,41,42,43,44,45,60,61,62,63,64,65,66,69,90,91,70,71,72,IDOK,IDCANCEL})check(ui::hasButtonHelp(GetDlgItem(editor,id)),"all mechanism buttons have descriptive tooltip registration");
         check(childRect(editor,60).left>childRect(editor,22).right,"mechanism tools occupy their own right sidebar");
         command(editor,71);check(IsWindowVisible(GetDlgItem(editor,34))&&!IsWindowVisible(GetDlgItem(editor,60)),"layout tab groups its controls");command(editor,72);check(IsWindowVisible(GetDlgItem(editor,40)),"view tab groups preview controls");command(editor,70);
+        if(phase==13){
+            select(editor,2);SetTimer(editor,2,20,fillMetadata);command(editor,69);
+            select(editor,3);Picture frame(editor);auto box=frame.selectedBox(editor);
+            POINT left{box.left-20,(box.top+box.bottom)/2};auto pluses=frame.pluses(editor);
+            check(std::any_of(pluses.begin(),pluses.end(),[&](POINT p){return std::abs(p.x-left.x)<3&&std::abs(p.y-left.y)<3;}),"downward stage exposes an actual left-side plus");
+            SetTimer(editor,2,20,fillMetadata);SendMessageW(editor,WM_LBUTTONDOWN,MK_LBUTTON,MAKELPARAM(left.x,left.y));
+            check(stageCount(list)==5,"left plus creates the next stage without dragging");
+            select(editor,4);SetTimer(editor,2,20,fillMetadata);command(editor,69);
+            select(editor,5);SetTimer(editor,2,20,fillMetadata);command(editor,91);
+            command(editor,42);check(stageCount(list)==6,"right addition can be undone");command(editor,43);saveEditor(editor,L"mechanism-zigzag.png");
+            PostMessageW(editor,WM_COMMAND,IDOK,0);return;
+        }
+        if(phase==15){
+            select(editor,0);Picture frame(editor);auto box=frame.selectedBox(editor);auto source=mechanismDemo();auto& r=source.reactions.front();makeMechanismGraph(r);r.links[0].structureSpace=true;optimizeMechanism(source,{r.id},false);
+            double scale=double(box.right-box.left)/r.slotWidth;auto origin=Vec{double(box.left+box.right)/2,double(box.top+box.bottom)/2}-reactionSlot(r,0)*scale;
+            auto point=mechanismStructureCenter(r,0,source.style,r.slotWidth,r.slotHeight)*scale+origin;
+            SendMessageW(editor,WM_LBUTTONDBLCLK,MK_LBUTTON,MAKELPARAM(int(point.x),int(point.y)));
+            PostMessageW(editor,WM_COMMAND,IDOK,0);return;
+        }
+        if(phase==14){
+            SendMessageW(list,LB_SETCURSEL,1,0);SendMessageW(editor,WM_COMMAND,MAKEWPARAM(20,LBN_SELCHANGE),0);
+            check(IsWindowVisible(GetDlgItem(editor,92)),"TS space is an optional control on a selected connection");
+            SendDlgItemMessageW(editor,92,BM_SETCHECK,BST_CHECKED,0);command(editor,92);
+            check(SendDlgItemMessageW(editor,92,BM_GETCHECK,0,0)==BST_CHECKED,"TS space is enabled");saveEditor(editor,L"mechanism-ts-space.png");
+            PostMessageW(editor,WM_COMMAND,IDOK,0);return;
+        }
         if(phase==10){
             select(editor,2);check(IsWindowVisible(GetDlgItem(editor,69))&&IsWindowEnabled(GetDlgItem(editor,69)),"downward continuation is directly available");
             SetTimer(editor,2,20,fillMetadata);command(editor,69);check(stageCount(list)==4,"downward continuation creates exactly one stage");
@@ -141,14 +172,14 @@ void CALLBACK drive(HWND owner,UINT,UINT_PTR timer,DWORD){
         if(phase==4){
             SetWindowPos(editor,nullptr,0,0,760,620,SWP_NOMOVE|SWP_NOZORDER);
             RECT client{};GetClientRect(editor,&client);
-            for(int page:{70,71,72}){command(editor,page);for(int id:{11,13,15,17,19,20,22,30,31,32,33,34,35,40,41,42,43,44,45,60,61,62,63,64,65,66,70,71,72,IDOK,IDCANCEL}){if(!IsWindowVisible(GetDlgItem(editor,id)))continue;auto r=childRect(editor,id);check(r.left>=0&&r.top>=0&&r.right<=client.right&&r.bottom<=client.bottom,"all visible controls on every page remain inside small monitor window");}}
+            for(int page:{70,71,72}){command(editor,page);for(int id:{11,13,15,17,19,20,22,30,31,32,33,34,35,40,41,42,43,44,45,60,61,62,63,64,65,66,69,90,91,70,71,72,IDOK,IDCANCEL}){if(!IsWindowVisible(GetDlgItem(editor,id)))continue;auto r=childRect(editor,id);check(r.left>=0&&r.top>=0&&r.right<=client.right&&r.bottom<=client.bottom,"all visible controls on every page remain inside small monitor window");}}
             check(childRect(editor,22).bottom+65<childRect(editor,IDOK).top,"small editor retains usable picture canvas");
             PostMessageW(editor,WM_COMMAND,IDCANCEL,0);return;
         }
         if(tick==0){
             check(stageCount(list)==3,"draft initially lists all three stages");
             check(!IsWindowEnabled(GetDlgItem(editor,60))&&!IsWindowEnabled(GetDlgItem(editor,33)),"drawing and branching require a selected frame");
-            Picture picture(editor);check(picture.pluses(editor).size()==4,"linear mechanism exposes stage additions but no TS plus");
+            Picture picture(editor);check(picture.pluses(editor).size()==5,"linear mechanism exposes left and right stage additions but no TS plus");
             select(editor,0);addBranch(editor);
             check(stageCount(list)==4,"first intermediate can branch in the editor");
             if(phase==1){PostMessageW(editor,WM_COMMAND,IDCANCEL,0);return;}
@@ -176,6 +207,15 @@ int main(){
         check(r.slots[0].energy=="-7.5"&&r.slots.back().label=="New intermediate"&&r.slots.back().energy=="-12.8"&&r.above.back()=="TS-branch"&&r.below.back()=="18.4","branch point, new intermediate and TS names and energies survive apply");
         auto scene=makeScene(*applied);for(const auto& label:{"Branch point","-7.5","New intermediate","-12.8","TS-branch","18.4"})check(std::any_of(scene.items.begin(),scene.items.end(),[&](const auto& item){return item.text==label;}),"branch point and TS names/energies are visibly rendered");
         check(r.arrowLength==220&&r.unit=="eV","slider and unit settings survive apply");check(toNative(source)==before,"editor never mutates its source document");
+        phase=13;auto zigzag=run(owner,source);check(zigzag&&zigzag->reactions.front().slots.size()==7,"zigzag additions apply");
+        for(const auto& saved:{*zigzag,fromNative(toNative(*zigzag)),fromCdxml(toCdxml(*zigzag))}){const auto& r=saved.reactions.front();
+            auto down=reactionSlot(r,3),left=reactionSlot(r,4),secondDown=reactionSlot(r,5),right=reactionSlot(r,6);
+            check(left.x<down.x&&std::abs(left.y-down.y)<.01&&std::abs(secondDown.x-left.x)<.01&&secondDown.y>left.y&&right.x>secondDown.x&&std::abs(right.y-secondDown.y)<.01,"down-left-down-right remains aligned through save and reopen");
+            auto path=mechanismLinkPath(r,3,saved.style);check(path.front().x>path.back().x&&std::abs(path.front().y-path.back().y)<.01,"left connector points horizontally left");
+        }
+        phase=14;auto space=run(owner,source);check(space&&space->reactions.front().links.front().structureSpace&&space->reactions.front().links.front().members.empty(),"optional TS area starts empty");
+        for(const auto& saved:{fromNative(toNative(*space)),fromCdxml(toCdxml(*space))})check(saved.reactions.front().links.front().structureSpace,"empty TS space persists in both formats");
+        check(toSvg(makeScene(*space)).find("더블클릭")==std::string::npos,"empty TS placeholder is editor-only");
         phase=10;auto downward=run(owner,source);check(downward.has_value(),"downward edit applies");
         const auto& down=downward->reactions.front();auto a=reactionSlot(down,2),b=reactionSlot(down,3);check(std::abs(a.x-b.x)<.01&&b.y>a.y,"downward continuation stays in the source column");
         auto path=mechanismLinkPath(down,down.links.size()-1,downward->style);check(path.size()==2&&std::abs(path.front().x-path.back().x)<.01,"downward arrow is a straight vertical segment");
@@ -186,6 +226,8 @@ int main(){
         phase=8;auto energy=run(owner,source);check(energy&&energy->reactions.front().energySymbol=="ΔG"&&energy->reactions.front().unit=="eV"&&energy->reactions.front().slots.front().energy==source.reactions.front().slots.front().energy,"delta notation and panning preserve mechanism energy data");
         for(const auto& saved:{fromNative(toNative(*energy)),fromCdxml(toCdxml(*energy))})check(saved.reactions.front().energySymbol=="ΔG","mechanism delta notation persists");
         auto branchSource=source;addMechanismBranch(branchSource.reactions.front(),0);MechanismEditorCallbacks tsCallbacks;tsCallbacks.editStructure=[](const Document& current,HWND)->std::optional<Document>{check(current.atoms.empty(),"a new TS structure starts empty");Document fragment;fragment.addAtom({0,0},8);return fragment;};
+        phase=15;auto filledSpace=run(owner,*space,tsCallbacks);check(filledSpace&&!filledSpace->reactions.front().links.front().members.empty(),"double click on the optional empty TS area inserts an editable structure");
+        for(const auto& saved:{fromNative(toNative(*filledSpace)),fromCdxml(toCdxml(*filledSpace))})check(!saved.reactions.front().links.front().members.empty(),"TS area contents persist through save and reopen");
         phase=9;auto ts=run(owner,branchSource,tsCallbacks);check(ts&&ts->reactions.front().links.back().name=="Test branch"&&mechanismArrowType(ts->reactions.front(),ts->reactions.front().links.size()-1)==2&&!ts->reactions.front().links.back().members.empty(),"TS structure, branch name and reverse direction apply together");
         for(const auto& saved:{fromNative(toNative(*ts)),fromCdxml(toCdxml(*ts))})check(!saved.reactions.front().links.back().members.empty(),"optional TS structures survive both formats");
         phase=1;auto cancelled=run(owner,source);check(!cancelled&&toNative(source)==before,"Cancel discards all draft mutations");

@@ -362,7 +362,7 @@ void optimizeMechanism(Document& d,const std::vector<int>& selection,bool cyclic
         if(r.circularMerge)arrangeCircularMerge(r,d.style);
         if(!r.cycleStages.empty())arrangeCycleBranches(r,d.style);
         for(size_t i=0;i<r.slots.size();i++)if(!r.slots[i].members.empty()){auto b=frameBounds(r.slots[i].members);d.translate(r.slots[i].members,reactionSlot(r,i)-Vec{b.x+b.w/2,b.y+b.h/2});}
-        for(size_t e=0;e<r.links.size();e++){auto& l=r.links[e];if(!l.members.empty()){auto b=frameBounds(l.members);Vec mid=mechanismLinkCaption(r,e,d.style);d.translate(l.members,mid-Vec{0,mechanismFontSize(r,d.style)*3+b.h/2}-Vec{b.x+b.w/2,b.y+b.h/2});}}
+        for(size_t e=0;e<r.links.size();e++){auto& l=r.links[e];if(!l.members.empty()){auto b=frameBounds(l.members);d.translate(l.members,mechanismStructureCenter(r,e,d.style,b.w,b.h)-Vec{b.x+b.w/2,b.y+b.h/2});}}
     }
     if(found)return;
     struct Part{std::vector<int> ids;Vec center;double w,h;};std::vector<Part> parts;std::set<int> seen;
