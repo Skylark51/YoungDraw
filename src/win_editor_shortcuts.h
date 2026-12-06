@@ -4,6 +4,7 @@
 
 namespace yd::editor {
 
+void resetElementCycle();
 void hotkey(char c);
 bool adjustSelectedStrokeWidths(bool increase);
 void alignSelection(int id);

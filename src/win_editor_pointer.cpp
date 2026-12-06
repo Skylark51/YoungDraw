@@ -7,6 +7,7 @@
 #include "win_editor_pointer.h"
 #include "win_editor_reaction.h"
 #include "win_editor_state.h"
+#include "win_editor_shortcuts.h"
 #include "win_editor_structure.h"
 #include "win_editor_text.h"
 #include "cdxml.h"
@@ -379,7 +380,7 @@ void mouseDown(Vec p){hideTooltip();for(auto& h:hits)if((h.id==150||h.id==156)&&
         return;
     }
     for(auto i=sc.items.rbegin();i!=sc.items.rend();++i)if(i->textRole==13&&!groupedObject(i->owner)){Vec at=i->points[0];double width=measure(i->text,i->fontSize,i->font,i->face);if(w.x>=at.x-2&&w.x<=at.x+width+2&&w.y>=at.y-2&&w.y<=at.y+i->fontSize+2){annotationDrag=i->owner;annotationStart=at;dragBefore=dragBase=doc;selection={i->owner};curveHandle=-1;dragging=true;moved=copyDrag=false;SetCapture(win);status=L"전하·라디칼 표시 위치 이동 · Esc: 취소 · Ctrl+Z: 되돌리기";redraw();return;}}}
- curveHandle=-1;Vec w=world(p);int aid=atomHit(w,isBenzeneTool()?benzenePickRadius:atomPickRadius),bid=doc.bondAt(w,5/zoom),oid=aid||bid?0:objectAt(w);hoverAtom=aid;hoverBond=aid?0:bid;
+ curveHandle=-1;Vec w=world(p);int aid=atomHit(w,isBenzeneTool()?benzenePickRadius:atomPickRadius),bid=doc.bondAt(w,5/zoom),oid=aid||bid?0:objectAt(w);if(hoverAtom!=aid)resetElementCycle();hoverAtom=aid;hoverBond=aid?0:bid;
  if((GetKeyState(VK_CONTROL)&0x8000)&&!aid&&!bid&&!oid){panning=true;panOrigin=origin;SetCapture(win);return;}
  if(tool==Select){
     if(auto target=textAt(w);target&&(target->role==3||target->role==9||

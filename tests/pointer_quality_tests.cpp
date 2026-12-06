@@ -379,11 +379,25 @@ static void CALLBACK inspectOrbitalForm(HWND owner,UINT,UINT_PTR timer,DWORD){
     SendDlgItemMessageW(form,100,CB_SETCURSEL,2,0);SendDlgItemMessageW(form,101,CB_SETCURSEL,2,0);
     PostMessageW(form,WM_COMMAND,IDOK,0);
 }
+static void typingToolsRegression(){
+    doc={};selection.clear();history.clear();hoverAtom=hoverBond=0;tool=Select;resetElementCycle();
+    const auto empty=toNative(doc);command(204);check(tool==Wedge,"combined stereo button selects wedge");hotkey('j');check(tool==Hash&&stereoBondIcon()==205,"J toggles to hash and updates icon");hotkey('j');check(tool==Wedge&&stereoBondIcon()==204,"J toggles back to wedge");check(toNative(doc)==empty&&!history.undo(doc),"tool switching does not edit the document");
+    const int a=doc.addAtom({0,0}),b=doc.addAtom({30,0});const int bond=doc.addBond(a,b);history.clear();const auto before=toNative(doc);
+    hoverAtom=a;hotkey('b');check(doc.atom(a)->element==5,"first B chooses boron");hotkey('b');check(doc.atom(a)->element==35,"second B chooses bromine");
+    check(history.undo(doc)&&doc.atom(a)->element==5,"element cycling undoes one key at a time");hotkey('C');check(doc.atom(a)->element==6,"changing the letter starts with carbon");hotkey('c');check(doc.atom(a)->element==17,"case insensitive repeat selects chlorine");
+    hoverAtom=b;hotkey('b');check(doc.atom(b)->element==5,"another atom starts a new sequence");
+    resetElementCycle();hoverAtom=a;hotkey('o');hotkey('o');check(doc.atom(a)->element==76,"O repeats to Os");hotkey('o');check(doc.atom(a)->element==118,"O cycles through every matching element");hotkey('o');check(doc.atom(a)->element==8,"element sequence wraps around");
+    check(doc.atoms.size()==2&&doc.bonds.size()==1&&doc.bond(bond)->a==a&&doc.bond(bond)->b==b,"typing elements preserves bonds and positions");
+    for(const auto& saved:{fromNative(toNative(doc)),fromCdxml(toCdxml(doc))})check(saved.atom(a)->element==8&&saved.atom(b)->element==5,"typed elements survive native and CDXML round trips");
+    doc=fromNative(before);history.clear();selection.clear();hoverAtom=hoverBond=0;tool=Select;resetElementCycle();
+}
 static void uxControlsRegression(HWND hwnd){
+    typingToolsRegression();
     doc={};selection.clear();history.clear();tool=Select;changed();
     HDC dc=GetDC(hwnd);paint(dc);ReleaseDC(hwnd,dc);
     storage::writeAtomic(L"ux-editor-controls.png",encodePng(*paintBuffer));
     auto hasHit=[](int id){return std::any_of(hits.begin(),hits.end(),[=](const Hit& h){return h.id==id;});};
+    check(hasHit(204)&&!hasHit(205),"stereo drawing has one combined toolbar button");
     check(!hasHit(164)&&hasHit(rotateToolCommand)&&hasHit(162)&&hasHit(163),"toolbar keeps direct and 90-degree rotation without angle button");
     const int nativeHeight=wh;wh=600;scrollTools({30,300},10000);
     dc=GetDC(hwnd);paint(dc);ReleaseDC(hwnd,dc);

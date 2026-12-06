@@ -8,6 +8,7 @@
 #include "win_editor_shortcuts.h"
 #include "win_editor_state.h"
 #include "win_editor_structure.h"
+#include "win_editor_tool_options.h"
 #include "win_editor_tabs.h"
 #include "cdxml.h"
 #include "office.h"
@@ -53,9 +54,38 @@ bool adjustSelectedStrokeWidths(bool increase){
     return found;
 }
 
+namespace {
+struct ElementCycle {int atom=0,element=0,tab=-1;char letter=0;};
+ElementCycle elementCycle;
+bool cycleHoveredElement(char key){
+    const char letter=key>='a'&&key<='z'?char(key-'a'+'A'):key;
+    auto* atom=doc.atom(hoverAtom);
+    if(!atom||letter<'A'||letter>'Z'){resetElementCycle();return false;}
+    if(doc.isLocked(atom->id)){resetElementCycle();return true;}
+    std::vector<int> candidates;
+    for(int z=1;z<=118;++z)if(symbol(z).front()==letter)candidates.push_back(z);
+    if(candidates.empty()){resetElementCycle();return false;}
+    // One-letter symbols come first. B then Br follows the requested typing sequence.
+    std::stable_sort(candidates.begin(),candidates.end(),[](int a,int b){return symbol(a).size()<symbol(b).size();});
+    if(letter=='B'){auto br=std::find(candidates.begin(),candidates.end(),35);std::rotate(candidates.begin()+1,br,br+1);}
+    size_t index=0;
+    if(elementCycle.atom==atom->id&&elementCycle.letter==letter&&elementCycle.element==atom->element&&elementCycle.tab==int(activeDocument)&&atom->label.empty()){
+        auto current=std::find(candidates.begin(),candidates.end(),atom->element);
+        if(current!=candidates.end())index=(size_t(current-candidates.begin())+1)%candidates.size();
+    }
+    const int id=atom->id,next=candidates[index];
+    if(atom->element!=next||!atom->label.empty()||atom->isotope){history.checkpoint(doc);setAtomElement(doc,id,next);atom=doc.atom(id);atom->label.clear();atom->labelRuns.clear();atom->explicitH=-1;selection={id};changed();}
+    elementCycle={id,next,int(activeDocument),letter};
+    status=ui::wide(symbol(next))+L" · 같은 알파벳을 다시 누르면 다음 원소";redraw();return true;
+}
+}
+void resetElementCycle(){elementCycle={};}
+
 void hotkey(char c){
     if(stageCopyOwner)return;
  if(snapPlot)return;
+ if(c=='j'||c=='J'){resetElementCycle();toggleStereoBondTool();return;}
+ if(cycleHoveredElement(c))return;
  if(!mechanismConnectionDrag&&(c=='+'||c=='='||c=='-'||c=='_')&&adjustSelectedPlotWeight(c=='+'||c=='='))return;
  // The main minus key produces '_' with Shift, while the keypad produces '-'.
  if((c=='+'||c=='='||c=='-'||c=='_')&&(GetKeyState(VK_SHIFT)&0x8000)&&

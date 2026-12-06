@@ -174,6 +174,7 @@ void editDocumentStyle(){
 }
 
 void command(int id){
+ resetElementCycle();
  cancelStageCopy();if(isolatedStructureEditing){if(id==102)id=186;if(id==109)id=187;if((id>=143&&id<=149)||id==100||id==101||id==185||id==140||id==141||id==120||id==130||id==spinMultiplicityPlotCommand||id==reactionProfilePlotCommand||id==167||id==insertBranchArrowsCommand||id==externalMechanismCommand||id==bondAnimationCommand||id==recognizeMechanismCommand)return;}std::optional<InlineTarget> colorTarget;if(id==156&&inlineEdit)colorTarget=inlineTarget;if(!finishInline(true))return;snapPlot=0;snapStart.reset();pendingEnergyGap.reset();
  if(drawingOptionCommand(id)||layerPanelCommand(id))return;
  if(id==thirdPartyNoticesCommand){appearance::messageBox(win,ui::wide(thirdPartyNotices).c_str(),L"오픈소스 라이선스",MB_OK|MB_ICONINFORMATION);return;}
@@ -189,6 +190,7 @@ void command(int id){
     status=tool==Rotate?L"직접 회전 · 구조에서 드래그 · Shift: 15° 단위 · Space: 선택 도구":L"선택·이동";
     redraw();return;
  }
+ if(id==204){toggleStereoBondTool();return;}
  if(id==198||id==199){groupSelected(id==199);return;}
  if(id>=190&&id<=197){alignSelection(id);return;}
  if(id==110||id==125||id==126||(id>=160&&id<=165))repeatAction=[id](){command(id);};

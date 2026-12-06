@@ -4,6 +4,8 @@
 namespace yd::editor {
 extern int reactionArrowHead;
 extern bool partialTripleBond;
+int stereoBondIcon();
+void toggleStereoBondTool();
 enum class RingTemplate {Triangle=3,Square=4,Pentagon=5,Hexagon=6,Heptagon=7,Benzene=8,Chair=9};
 extern RingTemplate selectedRingTemplate;
 void selectRingTemplate(RingTemplate value);

@@ -217,11 +217,11 @@ void icon(Graphics& g,int id,RectF box,Color color){
     default:arrow();break;
     }g.Restore(st);
 }
-const std::vector<std::wstring> toolNames={L"선택·이동 [Esc / Space]",L"결합 · 1 / 2 / 3 [x]",L"이중 결합",L"삼중 결합",L"쐐기 결합",L"해시 결합",L"5각 고리",L"6각 고리",L"벤젠 [a]",L"지우개 · 드래그: 범위 삭제",L"반응 화살표 [e]",L"전자쌍 이동 화살표",L"단전자 이동 화살표",L"텍스트 [t] · 클릭하여 입력",L"이미지 삽입",L"직선 [l]",L"공명 화살표 ↔ [r]",L"공명 결합 (실선+파선)",L"오비탈 · 드래그: 방향·크기",L"상호작용 점선",L"점선 단일 결합",L"직접 회전 · 드래그"};
+const std::vector<std::wstring> toolNames={L"선택·이동 [Esc / Space]",L"결합 · 1 / 2 / 3 [x]",L"이중 결합",L"삼중 결합",L"쐐기·대시 [J] · 반복하여 전환",L"대시 결합 [J] · 반복하여 전환",L"5각 고리",L"6각 고리",L"벤젠 [a]",L"지우개 · 드래그: 범위 삭제",L"반응 화살표 [e]",L"전자쌍 이동 화살표",L"단전자 이동 화살표",L"텍스트 [t] · 클릭하여 입력",L"이미지 삽입",L"직선 [l]",L"공명 화살표 ↔ [r]",L"공명 결합 (실선+파선)",L"오비탈 · 드래그: 방향·크기",L"상호작용 점선",L"점선 단일 결합",L"직접 회전 · 드래그"};
 void toolButton(Graphics& g,int id,RectF r,bool active){
     hits.push_back({id,r});bool hovered=r.Contains(float(mouse.x),float(mouse.y));appearance::rounded(g,r,7,active?accent:hovered?appearance::palette().hover:appearance::palette().raised);
-    std::wstring key=id==200?L"Esc / Space":id==201?L"1  2  3":id==207?L"고리 ▾":id==208?L"a":id==210?L"e ▾":id==213?L"t":id==214?L"이미지 삽입":id==215?L"l":id==216?L"r":id==217?L"공명 ▾":id==218?L"오비탈 ▾":id==219?L"오비탈 옵션":id==dottedBondCommand?L"점선 ▾":id==interactionToolCommand?L"점선":L"";
-    icon(g,id,{r.X+10,r.Y+1,r.Width-20,23},active?appearance::palette().onAccent:ink);
+    std::wstring key=id==204?L"j":id==200?L"Esc / Space":id==201?L"1  2  3":id==207?L"고리 ▾":id==208?L"a":id==210?L"e ▾":id==213?L"t":id==214?L"이미지 삽입":id==215?L"l":id==216?L"r":id==217?L"공명 ▾":id==218?L"오비탈 ▾":id==219?L"오비탈 옵션":id==dottedBondCommand?L"점선 ▾":id==interactionToolCommand?L"점선":L"";
+    icon(g,id==204?stereoBondIcon():id,{r.X+10,r.Y+1,r.Width-20,23},active?appearance::palette().onAccent:ink);
     if(!key.empty()){
         RectF strip{r.X+2,r.Y+r.Height-18,r.Width-4,18};
         ui::drawLabel(g,key,strip,id==200?10.f:id==214?11.f:id==218||id==219?12.f:13.f,active?appearance::palette().onAccent:appearance::palette().muted,true,true);

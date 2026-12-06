@@ -10,6 +10,15 @@
 namespace yd::editor {
 int reactionArrowHead=1;
 bool partialTripleBond=false;
+namespace {bool lastStereoHash=false;}
+int stereoBondIcon(){return (tool==Hash||(tool!=Wedge&&lastStereoHash))?205:204;}
+void toggleStereoBondTool(){
+    const bool hash=tool==Wedge?true:tool==Hash?false:lastStereoHash;
+    cancel();tool=hash?Hash:Wedge;lastStereoHash=hash;selection.clear();
+    status=hash?L"대시 결합 · J: 쐐기로 전환":L"쐐기 결합 · J: 대시로 전환";
+    redraw();
+}
+
 RingTemplate selectedRingTemplate=RingTemplate::Hexagon;
 const wchar_t* ringTemplateName(){
     switch(selectedRingTemplate){

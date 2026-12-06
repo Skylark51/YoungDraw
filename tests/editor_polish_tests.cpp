@@ -109,7 +109,7 @@ int main(){std::cerr<<std::unitbuf;std::cout<<std::unitbuf;
   check(GetMenuState(menu,molecularAnnotationsCommand,MF_BYCOMMAND)!=UINT(-1),"selected atom context menu offers molecular annotations");DestroyMenu(menu);
   snapshot(hwnd);
   check(hit(201).Width==74&&!helpText(201).empty(),"combined single double triple tool stays accessible");
-  check(hit(204).Width==hit(205).Width&&!helpText(204).empty()&&!helpText(205).empty(),"wedge and hash tools remain visible with help");
+  check(hit(204).Width==74&&std::none_of(hits.begin(),hits.end(),[](const Hit& h){return h.id==205;})&&!helpText(204).empty(),"wedge and hash share one tool with help");
   scrollTools({double(ww)/2,30},10000);snapshot(hwnd);
   check(hit(184).X>hit(copyPngCommand).X&&hit(184).Y==hit(copyPngCommand).Y,"theme icon follows image copy in the same toolbar row");
   for(int removed:{202,203,206,219,interactionToolCommand})check(std::none_of(hits.begin(),hits.end(),[&](const Hit& h){return h.id==removed;}),"redundant tools are absent from the sidebar");
