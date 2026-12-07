@@ -337,7 +337,11 @@ static void editingRegression(HWND hwnd){
     selection={end};SetTimer(hwnd,989,10,driveRotation);command(164);KillTimer(hwnd,989);check((origin-viewport).length()==0&&zoom==scale,"angle preview and apply preserve viewport");
     keys[VK_MENU]=0x80;SetKeyboardState(keys);key(VK_UP);keys[VK_MENU]=0;SetKeyboardState(keys);check((origin-viewport).length()==0&&zoom==scale,"keyboard rotation preserves viewport");
     doc={};root=doc.addAtom({0,0});end=doc.addAtom({30,0},8);doc.addBond(root,end);hoverAtom=end;selection={end};
-    check(doc.hydrogens(end)==1,"terminal oxygen defaults to OH");history.clear();hotkey('o');check(doc.hydrogens(end)==0&&doc.atom(end)->explicitH==0,"O shortcut toggles OH to bare O");
+    check(doc.hydrogens(end)==1,"terminal oxygen defaults to OH");history.clear();resetElementCycle();hotkey('o');
+    check(doc.atom(end)->element==8&&doc.hydrogens(end)==1,"first O selects oxygen with automatic hydrogens");
+    hotkey('O');check(doc.atom(end)->element==76,"repeated O cycles to osmium");
+    check(history.undo(doc)&&doc.atom(end)->element==8,"element cycling supports undo");
+    command(308);check(doc.hydrogens(end)==0&&doc.atom(end)->explicitH==0,"oxygen palette toggles OH to bare O");
     auto bare=toNative(doc);check(fromNative(bare).hydrogens(end)==0&&fromCdxml(toCdxml(doc)).hydrogens(end)==0,"bare oxygen survives saving");
     check(history.undo(doc)&&doc.hydrogens(end)==1,"bare oxygen toggle supports undo");command(308);check(doc.hydrogens(end)==0,"oxygen palette toggles OH to O too");command(308);check(doc.hydrogens(end)==1,"repeating oxygen restores automatic H");
     for(char letter:{'x','X'}){
@@ -346,10 +350,11 @@ static void editingRegression(HWND hwnd){
         selection={root};tool=Benzene;hoverAtom=hoverBond=0;history.clear();changed();const auto before=toNative(doc);
         const auto at=screen(doc.atom(end)->p);SendMessageW(hwnd,WM_MOUSEMOVE,0,MAKELPARAM(int(at.x),int(at.y)));
         check(hoverAtom==end,"pointer identifies the atom before the X shortcut");SendMessageW(hwnd,WM_CHAR,letter,0);
-        auto expected=fromNative(before);expected.atom(end)->label="X";expected.atom(end)->labelRuns.clear();
-        check(toNative(doc)==toNative(expected)&&tool==Benzene&&selection==std::vector<int>{end},"X labels only the hovered atom without switching drawing tools or changing bonds");
-        check(fromNative(toNative(doc)).atom(end)->label=="X"&&fromCdxml(toCdxml(doc)).atom(end)->label=="X","X substituent labels survive both native and ChemDraw saving");
-        check(history.undo(doc)&&toNative(doc)==before&&!history.undo(doc),"X label replacement is exactly one undo step");
+        check(doc.atom(end)->element==54&&doc.atom(end)->label.empty()&&doc.atom(end)->labelRuns.empty()&&
+              doc.atoms.size()==2&&doc.bonds.size()==1&&tool==Benzene&&selection==std::vector<int>{end},
+              "X selects xenon on the hovered atom while preserving bonds and drawing tool");
+        check(fromNative(toNative(doc)).atom(end)->element==54&&fromCdxml(toCdxml(doc)).atom(end)->element==54,"xenon survives both native and ChemDraw saving");
+        check(history.undo(doc)&&toNative(doc)==before&&!history.undo(doc),"element replacement is exactly one undo step");
         hoverAtom=hoverBond=0;const auto unchanged=toNative(doc);SendMessageW(hwnd,WM_CHAR,'x',0);
         check(tool==Single&&toNative(doc)==unchanged&&!history.undo(doc),"x away from an atom still selects single bonds without editing the selection");
     }
