@@ -169,6 +169,7 @@ struct EnergyPlot {
     std::vector<MechanismStage> stages; // Empty in older documents; editable independently of energy states.
     std::vector<EnergyState> states; std::vector<EnergySeries> series; int mode=3; bool showValues=true;
     bool thinLines=false; // Display preset; stored path widths remain editable in either mode.
+    bool connectGaps=false; // Join available values across empty cells without adding data.
     bool showXAxis=true,showYAxis=true;
     bool showYTicks=true,energyAtTop=false;
     bool yUnitParenthetical=false; // Default is quantity divided by the unit.

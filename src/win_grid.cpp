@@ -11,6 +11,7 @@ namespace ui {
 namespace {
 constexpr UINT CommitFocus=WM_APP+41;
 constexpr int DeleteColumns=29,ClearCells=30,SelectRow=31,SelectColumn=32,SelectAll=33,AddColumn=34;
+constexpr int ConnectGaps=35;
 struct Grid {
     DialogColors colors;
     struct Snapshot {Table rows;std::vector<std::wstring> columns;std::vector<size_t> sourceColumns;int row,col,anchorRow,anchorCol;size_t revision;};
@@ -22,6 +23,7 @@ struct Grid {
     TableColumnEdit columnEdit;
     TableReadback readback;
     TableStructurePreview structurePreview;
+    std::function<bool(bool)> gapConnection;
     std::vector<size_t> sourceColumns;
     std::vector<std::wstring> originalColumns;
     std::set<std::pair<int,int>> invalidCells;
@@ -516,6 +518,7 @@ LRESULT CALLBACK gridProc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
     if(msg==WM_SIZE){
         RECT r{};GetClientRect(hwnd,&r);const int margin=g->embedded?0:16,w=r.right-2*margin,h=r.bottom;
         std::vector<int> ids=g->reactionStages?std::vector<int>{20,24,21,27,28,25,26}:g->structurePreview?std::vector<int>{20,24,21,AddColumn,DeleteColumns,27,28}:std::vector<int>{20,24,21,27,28};
+        if(g->gapConnection)ids.push_back(ConnectGaps);
         if(!g->embedded&&g->scripts){ids.push_back(25);ids.push_back(26);}
         const int columns=4,gap=8,bh=32,rows=(int(ids.size())+(g->embedded?0:2)+columns-1)/columns;
         const int toolbar=h-(rows*(bh+gap))-8,bw=(w-(columns-1)*gap)/columns;
@@ -566,6 +569,12 @@ LRESULT CALLBACK gridProc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
     }
     if(msg==WM_CONTEXTMENU&&((HWND)wp==g->list||(HWND)wp==ListView_GetHeader(g->list))){contextMenu(*g,lp);return 0;}
     if(msg==WM_COMMAND){int id=LOWORD(wp);
+        if(id==ConnectGaps&&g->gapConnection){
+            commit(*g);if(!validate(*g))return 0;
+            const bool connected=g->gapConnection(true);
+            SetDlgItemTextW(hwnd,ConnectGaps,connected?L"빈 구간 연결: 켬":L"빈 구간 연결: 끔");
+            return 0;
+        }
         if(id==AddColumn){addColumn(*g);return 0;}
         if(id==DeleteColumns){deleteColumns(*g);return 0;}
         if(id==ClearCells){clearCells(*g);return 0;}
@@ -608,6 +617,16 @@ HWND embeddedTable(HWND parent,const std::vector<std::wstring>& columns,const Ta
 }
 void selectEmbeddedTableCell(HWND grid,int row,int column){
     if(auto* state=reinterpret_cast<Grid*>(GetWindowLongPtrW(grid,GWLP_USERDATA)))selectCell(*state,row,column);
+}
+void setEmbeddedTableGapConnection(HWND grid,const std::function<bool(bool)>& connection){
+    auto* g=reinterpret_cast<Grid*>(GetWindowLongPtrW(grid,GWLP_USERDATA));
+    if(!g||!g->embedded||g->reactionStages||!connection)return;
+    g->gapConnection=connection;
+    auto button=GetDlgItem(grid,ConnectGaps);
+    if(!button)button=CreateWindowW(L"BUTTON",L"",WS_CHILD|WS_VISIBLE|WS_TABSTOP|BS_OWNERDRAW,0,0,1,1,grid,(HMENU)(INT_PTR)ConnectGaps,nullptr,nullptr);
+    SendMessageW(button,WM_SETFONT,(WPARAM)(g->interfaceFont?g->interfaceFont:g->font),TRUE);
+    SetWindowTextW(button,connection(false)?L"빈 구간 연결: 켬":L"빈 구간 연결: 끔");
+    SendMessageW(grid,WM_SIZE,0,0);
 }
 HWND embeddedStageTable(HWND parent,const Table& rows,const TablePreview& preview){
     return createEmbeddedTable(parent,{L"반응 이름",L"시작 (%)",L"끝 (%)",L"글자 pt",L"굵기 pt",L"화살촉 pt",L"배치 0/1",L"X 이동",L"Y 이동",L"줄 번호",L"범위 기준"},rows,preview,{},{},true);

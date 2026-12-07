@@ -1112,6 +1112,22 @@ static void graphManagerChecks(HWND hwnd){
     SendMessageW(manager,WM_COMMAND,131,0);auto inlineGrid=FindWindowExW(manager,nullptr,L"YoungDrawEmbeddedGrid",nullptr);
     check(inlineGrid&&GetParent(inlineGrid)==manager&&toNative(doc)==before,"data opens as a nonmutating child panel");
     check(graphManagerTabsAnchored(manager),"opening the energy grid leaves the tabs and preview anchored");
+    auto gapButton=GetDlgItem(inlineGrid,35);RECT redoBounds{},gapBounds{};
+    GetWindowRect(GetDlgItem(inlineGrid,28),&redoBounds);GetWindowRect(gapButton,&gapBounds);
+    check(gapButton&&gapBounds.top==redoBounds.top&&gapBounds.left>redoBounds.right,
+          "gap connection occupies the cell immediately right of table redo");
+    SendMessageW(inlineGrid,WM_COMMAND,35,0);
+    check(doc.plots[0].connectGaps&&dirty&&fromNative(toNative(doc)).plots[0].connectGaps,
+          "gap button immediately updates the graph and saved document");
+    captureAxesManager(L"graph-manager-gap-connection.png");
+    SendMessageW(inlineGrid,WM_COMMAND,35,0);
+    check(!doc.plots[0].connectGaps&&toNative(doc)==before,"gap button toggles back without modifying data");
+    SendMessageW(manager,WM_COMMAND,104,0);
+    check(doc.plots[0].connectGaps,"gap connection can be undone");
+    SendMessageW(manager,WM_COMMAND,104,0);
+    check(toNative(doc)==before,"undo restores the exact original graph");
+    history.clear();SendMessageW(manager,WM_COMMAND,131,0);
+    inlineGrid=FindWindowExW(manager,nullptr,L"YoungDrawEmbeddedGrid",nullptr);
     auto list=GetDlgItem(inlineGrid,10);RECT cell{};ListView_GetSubItemRect(list,0,2,LVIR_BOUNDS,&cell);
     SendMessageW(list,WM_LBUTTONDBLCLK,MK_LBUTTON,MAKELPARAM(cell.left+6,cell.top+6));auto input=FindWindowExW(list,nullptr,L"EDIT",nullptr);check(input!=nullptr,"inline cells use the shared keyboard editor");
     SetWindowTextW(input,L"invalid");SendMessageW(manager,WM_COMMAND,4001,0);
@@ -1656,7 +1672,8 @@ int main(int argc,char** argv){
     try{
         // User templates live in an isolated LOCALAPPDATA root so this test never
         // changes a real user's templates, favorites, or active gallery data.
-        {
+        // Focused runs do not exercise template storage or need its directories.
+        if(argc==1){
             wchar_t previous[32768]{};DWORD size=GetEnvironmentVariableW(L"LOCALAPPDATA",previous,32768);
             std::wstring oldAppData=size&&size<32768?std::wstring(previous,size):L"";
             auto root=fs::temp_directory_path()/(L"YoungDrawTemplateTests-"+std::to_wstring(GetCurrentProcessId()));

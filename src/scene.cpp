@@ -1209,9 +1209,9 @@ Scene makeScene(const Document& d,const Measure& measure){
             for(size_t i=1;!independent&&i<route.size();i++){
                 const auto& left=route[i-1];
                 const auto& right=route[i];
-                // Ordinary levels leave gaps. A crossing connects to the next
-                // available level or crossing even when intervening levels are missing.
-                if(!left.crossing&&!right.crossing&&left.index+1!=right.index)continue;
+                // Optional gap joining preserves the original state positions and
+                // leaves missing marks/labels absent. Crossings always keep their route.
+                if(!plot.connectGaps&&!left.crossing&&!right.crossing&&left.index+1!=right.index)continue;
                 const auto colorIndex=right.crossing?right.index:left.index;
                 path.color=colorIndex<basePath.segmentColors.size()&&!basePath.segmentColors[colorIndex].empty()
                     ?basePath.segmentColors[colorIndex]:basePath.color;

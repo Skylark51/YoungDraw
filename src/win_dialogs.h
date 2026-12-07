@@ -47,6 +47,8 @@ struct TableHistory {size_t revision=0;std::vector<size_t> retained;};
 using TableStructurePreview = std::function<std::wstring(const Table& rows,const std::vector<size_t>& sourceColumns,const std::vector<std::wstring>& titles,const TableHistory& history)>;
 std::optional<Table> table(HWND parent,const std::wstring& title,const std::vector<std::wstring>& columns,const Table& rows,const TablePreview& preview={},bool scripts=false,const std::wstring& hint=L"",bool stages=false,int scriptColumn=-1,const TableCellError& cellError={},const TableColumnEdit& columnEdit={},const TableStructurePreview& structurePreview={});
 HWND embeddedTable(HWND parent,const std::vector<std::wstring>& columns,const Table& rows,const TablePreview& preview,const TableCellError& cellError={},const TableColumnEdit& columnEdit={},const TableReadback& readback={},const TableStructurePreview& structurePreview={});
+// Query the graph setting with false; toggle it and return the new value with true.
+void setEmbeddedTableGapConnection(HWND grid,const std::function<bool(bool)>& connection);
 void selectEmbeddedTableCell(HWND grid,int row,int column);
 bool commitEmbeddedTable(HWND grid);
 void setEmbeddedTableFontSize(HWND grid,int points);

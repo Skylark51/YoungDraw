@@ -15,6 +15,34 @@ static Rect bounds(const Primitive& text){Vec p=text.points[0];double w=measure(
 static bool overlaps(Rect a,Rect b){return a.x<b.x+b.w-0.01&&a.x+a.w>b.x+0.01&&a.y<b.y+b.h-0.01&&a.y+a.h>b.y+0.01;}
 static EnergyPlot sample(){EnergyPlot p;p.id=1;p.p={30,90};p.width=760;p.height=400;p.states={{"R",0,{},{}},{"TS1",37.2,{},{}},{"I",17.7,{},{}},{"TS2",27.3,{},{}},{"P",-9.9,{},{}}};p.series={{"Path 1","#167d9a",{0,37.2,17.7,27.3,-9.9},0,2},{"Path 2","#b44758",{0,37.2,17.7,27.3,-9.9},1,2}};return p;}
 int main(){try{
+    {
+        auto graph=sample();graph.series.resize(1);graph.showValues=false;
+        auto& path=graph.series.front();path.color="#123456";path.marker=0;
+        path.present={false,true,false,false,true};
+        const auto originalValues=path.values;
+        for(int mode=0;mode<=independentEnergyLevels;++mode){
+            graph.mode=mode;graph.connectGaps=false;
+            Document d;d.plots={graph};
+            auto strokes=[&](const Scene& scene){return std::count_if(scene.items.begin(),scene.items.end(),[](const auto& item){return item.color=="#123456"&&(item.type==Primitive::Line||item.type==Primitive::Bezier);});};
+            const auto disconnected=makeScene(d);const auto count=strokes(disconnected);
+            d.plots[0].connectGaps=true;const auto connected=makeScene(d);
+            check(strokes(connected)==count+(mode==independentEnergyLevels?0:1),
+                  "gap connection joins actual endpoints in every connected graph style");
+            check(d.plots[0].series[0].values==originalValues&&d.plots[0].series[0].present==path.present,
+                  "connecting gaps preserves missing cells and exact energy values");
+            d.plots[0].connectGaps=false;
+            check(strokes(makeScene(d))==count,"turning gap connection off restores separated segments");
+        }
+        graph.connectGaps=true;Document d;d.plots={graph};
+        check(fromNative(toNative(d)).plots[0].connectGaps,"gap connection survives native save and reopen");
+#ifdef TEST_CDXML
+        check(fromCdxml(toCdxml(d)).plots[0].connectGaps,"gap connection survives CDXML save and reopen");
+#endif
+        auto legacy=toNative(d);const auto attribute=legacy.find(" connectGaps=\"1\"");
+        check(attribute!=std::string::npos,"gap connection is serialized explicitly");
+        legacy.erase(attribute,std::string(" connectGaps=\"1\"").size());
+        check(!fromNative(legacy).plots[0].connectGaps,"older graphs keep the original disconnected behavior");
+    }
     for(bool above:{false,true}){
         Document d;auto graph=sample();d.plots={graph};d.nextId=2;
         Document fragment;int a=fragment.addAtom({410,280},7),b=fragment.addAtom({440,280},8);fragment.addBond(a,b);

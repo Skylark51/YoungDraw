@@ -27,6 +27,7 @@ LRESULT CALLBACK dispatchProcedure(HWND h,UINT message,WPARAM wp,LPARAM lp){if(m
 LRESULT CALLBACK observe(int code,WPARAM wp,LPARAM lp){if(code>=0&&dispatcher){const auto& message=*reinterpret_cast<CWPRETSTRUCT*>(lp);if(message.message==WM_CREATE||message.message==WM_SETTEXT){wchar_t type[32]{};GetClassNameW(message.hwnd,type,32);if(message.message==WM_CREATE||!_wcsicmp(type,L"Button"))PostMessageW(dispatcher,attachMessage,reinterpret_cast<WPARAM>(message.hwnd),0);}}return CallNextHookEx(hook,code,wp,lp);}
 }
 std::wstring labelHelp(const std::wstring& source){std::wstring label;for(auto c:source)if(c!=L'&')label+=c;auto match=[&](const wchar_t* key){return label.find(key)!=std::wstring::npos;};
+    if(match(L"빈 구간 연결"))return L"켬: 중간의 빈 에너지 셀을 건너뛰어 앞뒤 데이터점을 연결합니다. 끔: 빈 구간에서 선을 끊습니다. 빈칸의 값과 표식은 추가하지 않으며 Ctrl+Z로 되돌릴 수 있습니다.";
     if(label==L"열(경로) 추가")return L"빈 에너지 경로 열을 추가합니다. 새 열에 바로 입력하고 표 실행 취소로 복원할 수 있습니다.";
     if(label==L"열(경로) 삭제")return L"선택한 경로 열을 삭제합니다. 최소 한 경로는 유지하며 표 실행 취소로 복원합니다.";
     if(label==L"ΔE"||label==L"ΔG")return L"Y축 제목을 "+label+L" 표기로 바꿉니다. 에너지 수치는 변환하지 않습니다. 제목을 직접 입력하면 해당 문구를 사용합니다.";

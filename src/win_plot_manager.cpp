@@ -170,6 +170,13 @@ struct Manager{
             }catch(const std::exception& error){return ui::wide(error.what());}
         });
         if(!grid)throw std::runtime_error("데이터 표를 열 수 없습니다.");
+        ui::setEmbeddedTableGapConnection(grid,[this](bool toggle){
+            auto* current=graph();if(!current)return false;
+            if(toggle&&!doc.isLocked(owner)){
+                history.checkpoint(doc);current->connectGaps=!current->connectGaps;changed();
+            }
+            return current->connectGaps;
+        });
         if(tableFontPoints!=12)ui::setEmbeddedTableFontSize(grid,tableFontPoints);
         panel=131;layout();SetFocus(GetDlgItem(grid,10));ui::attachWindowHelp(window);
     }
