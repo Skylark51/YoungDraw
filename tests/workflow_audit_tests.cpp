@@ -2,6 +2,7 @@
 #include "lab_templates_data.h"
 #include "cdxml.h"
 #include "scene.h"
+#include "figure_tools.h"
 #include "win_editor_state.h"
 #include "win_editor_window.h"
 #include "win_editor_chrome.h"
@@ -19,6 +20,48 @@
 using namespace yd;
 using namespace yd::editor;
 static void check(bool ok,const char* text){if(!ok)throw std::runtime_error(text);}
+static bool figureApply=false,figureDialogSeen=false;
+static bool figureReview=false,figureReviewCancel=false,figureReviewSeen=false;
+static HWND figureConfiguration=nullptr;
+static std::wstring figureCapture;
+static void CALLBACK driveFigureForm(HWND owner,UINT,UINT_PTR timer,DWORD){
+    if(figureReview){
+        HWND grid=nullptr;while((grid=FindWindowExW(nullptr,grid,L"YoungDrawGrid",nullptr)))if(GetWindow(grid,GW_OWNER)==owner)break;
+        if(grid){figureReviewSeen=true;KillTimer(owner,timer);PostMessageW(grid,WM_COMMAND,figureReviewCancel?23:22,0);return;}
+    }
+    HWND form=nullptr;while((form=FindWindowExW(nullptr,form,L"YoungDrawForm",nullptr)))if(GetWindow(form,GW_OWNER)==owner)break;
+    if(!form||form==figureConfiguration)return;if(figureReview)figureConfiguration=form;else KillTimer(owner,timer);figureDialogSeen=true;
+    if(!figureCapture.empty()){
+        UpdateWindow(form);RECT r{};GetWindowRect(form,&r);Bitmap bitmap(r.right-r.left,r.bottom-r.top,PixelFormat32bppARGB);
+        {Graphics g(&bitmap);auto dc=g.GetHDC();PrintWindow(form,dc,0);g.ReleaseHDC(dc);}
+        writeFile(figureCapture,encodePng(bitmap));
+    }
+    PostMessageW(form,WM_COMMAND,figureApply?IDOK:IDCANCEL,0);
+}
+static void figureWorkflowChecks(HWND hwnd){
+    for(auto entry:std::vector<std::pair<int,std::wstring>>{{publicationStyleCommand,L"figure-publication-style.png"},{energyComparisonCommand,L"figure-energy-comparison.png"},{chemicalTypographyCommand,L"figure-chemical-typography.png"},{mechanismLayoutAuditCommand,L"figure-mechanism-layout.png"},{tocFigureCommand,L"figure-toc.png"}}){
+        doc=entry.first==mechanismLayoutAuditCommand?mechanismDemo():coordinateDemo();selection=doc.plots.empty()?std::vector<int>{doc.reactions.front().id}:std::vector<int>{doc.plots.front().id};history.clear();
+        const auto original=toNative(doc);
+        figureApply=false;figureCapture.clear();figureDialogSeen=false;SetTimer(hwnd,987,10,driveFigureForm);command(entry.first);KillTimer(hwnd,987);
+        check(figureDialogSeen&&toNative(doc)==original,"Figure dialog Cancel preserves the complete original document");
+        figureApply=true;figureCapture=entry.second;figureDialogSeen=false;SetTimer(hwnd,987,10,driveFigureForm);command(entry.first);KillTimer(hwnd,987);
+        check(figureDialogSeen,"Figure workflow remains reachable from its command");
+        if(toNative(doc)!=original){command(104);check(toNative(doc)==original,"Figure dialog apply is restored by the existing Undo command");}
+    }
+    doc={};int a=doc.addAtom({0,0},8),b=doc.addAtom({150,20},7);selection={a};command(registerFigurePanelCommand);selection={b};command(registerFigurePanelCommand);const auto original=toNative(doc);
+    figureApply=true;figureCapture=L"figure-panels.png";SetTimer(hwnd,987,10,driveFigureForm);command(arrangeFigurePanelsCommand);KillTimer(hwnd,987);check(toNative(doc)!=original,"panel alignment command applies its preview");command(104);check(toNative(doc)==original,"panel alignment Undo restores label order and positions");
+    doc=coordinateDemo();EnergySource source;source.path=ui::utf8((fs::current_path()/L"figure-energies.csv").wstring());source.table="State,Singlet,Triplet\nR,0,1\nTS,10,12\nP,-2,-1\n";source.unit="kcal/mol";source.referenceState="R";source.referencePath="Singlet";
+    doc.plots.front()=linkedEnergyData(doc.plots.front(),source);selection={doc.plots.front().id};history.clear();const auto linked=toNative(doc);
+    writeFile(ui::wide(source.path),"State,Singlet,Triplet\nR,0,1\nTS,11,12\nP,-2,-1\n");
+    for(bool cancelReview:{true,false}){
+        figureReview=true;figureReviewCancel=cancelReview;figureReviewSeen=false;figureConfiguration=nullptr;figureApply=true;figureCapture=L"figure-energy-source.png";
+        SetTimer(hwnd,987,10,driveFigureForm);command(refreshEnergySourceCommand);KillTimer(hwnd,987);check(figureReviewSeen,"source refresh requires a complete change review");
+        if(cancelReview)check(toNative(doc)==linked,"cancelling energy review preserves source binding and all displayed values");
+        else{check(doc.plots.front().series[0].values[1]==11&&doc.plots.front().source->table!=source.table,"accepted review synchronizes graph values and source snapshot");command(104);check(toNative(doc)==linked,"source synchronization is restored by the existing Undo command");}
+        figureReview=false;figureConfiguration=nullptr;
+    }
+    figureCapture.clear();doc={};selection.clear();history.clear();
+}
 static double segmentDistance(Vec point,Vec a,Vec b){Vec v=b-a;double ll=v.x*v.x+v.y*v.y;if(ll<1e-9)return (point-a).length();double t=std::clamp(((point-a).x*v.x+(point-a).y*v.y)/ll,0.,1.);return (point-a-v*t).length();}
 
 static double segmentsDistance(Vec a,Vec b,Vec c,Vec d){
@@ -97,6 +140,7 @@ int main(){try{
     std::ofstream performance("workflow-performance.json");performance<<"{\"raw_text_ms\":"<<std::chrono::duration<double,std::milli>(middle-before).count()<<",\"cached_text_ms\":"<<std::chrono::duration<double,std::milli>(after-middle).count()<<",\"views\":"<<views<<",\"crossings\":"<<crossings<<"}";
     WNDCLASSW wc{};wc.lpfnWndProc=proc;wc.hInstance=GetModuleHandleW(nullptr);wc.lpszClassName=L"YoungDrawWorkflowAudit";RegisterClassW(&wc);auto hwnd=CreateWindowExW(0,wc.lpszClassName,L"Workflow audit",WS_OVERLAPPEDWINDOW,0,0,1440,940,nullptr,nullptr,wc.hInstance,nullptr);win=hwnd;
     doc=ligandTemplates()[2].drawing;selection=doc.allIds();SendMessageW(hwnd,WM_COMMAND,153,0);for(const auto& b:doc.bonds)check(b.color=="#a2a9b2"&&b.depthColor==b.color,"explicit existing gray-color command remains effective on spatial diagrams");SendMessageW(hwnd,WM_COMMAND,154,0);for(const auto& b:doc.bonds)check(b.color=="#000000"&&b.depthColor==b.color,"explicit existing black-color command remains effective on spatial diagrams");doc={};selection.clear();history.clear();
+    figureWorkflowChecks(hwnd);
     auto available=availableEditorCommands(hwnd);std::set<int> commands;for(const auto& item:available)commands.insert(item.id);size_t menuCount=0;
     std::function<void(HMENU)> inspect=[&](HMENU menu){for(int i=0;i<GetMenuItemCount(menu);i++){if(auto child=GetSubMenu(menu,i)){inspect(child);continue;}int id=int(GetMenuItemID(menu,i));if(id<=0)continue;menuCount++;check(isEditorCommand(id),"every menu command reaches the native message router");if(id!=230&&!(GetMenuState(menu,i,MF_BYPOSITION)&(MF_GRAYED|MF_DISABLED)))check(commands.count(id)>0,"every enabled menu function remains searchable");}};inspect(GetMenu(hwnd));
     check(commands.count(ligandSpatialCommand)&&commands.count(201)&&commands.count(150),"3D, drawing tools and document formatting are searchable");

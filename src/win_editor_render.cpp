@@ -34,23 +34,25 @@ void render(Graphics& g,const Scene& s,bool animate,bool screenTheme){StringForm
  g.Restore(saved);}else if(ps.size()>=2){RectF box(std::min(ps[0].X,ps[1].X),std::min(ps[0].Y,ps[1].Y),std::abs(ps[1].X-ps[0].X),std::abs(ps[1].Y-ps[0].Y));if(p.type==Primitive::Ellipse){if(p.filled)g.FillEllipse(&brush,box);else g.DrawEllipse(&pen,box);}else if(p.type==Primitive::Box){if(p.filled)g.FillRectangle(&brush,box);else g.DrawRectangle(&pen,box);}else if(p.type==Primitive::Image){if(auto img=decode(p.imageHex,animate))g.DrawImage(img,box);}}}}
 HENHMETAFILE officePicture(const Document& d){
     auto sc=makeScene(d,measure);auto b=sc.bounds;HDC dc=GetDC(nullptr);
-    RectF frame(0,0,float(b.w+12),float(b.h+12));
+    const double printScale=d.figureWidthPt>0?d.figureWidthPt/b.w:1.;
+    RectF frame(0,0,float(d.figureWidthPt>0?d.figureWidthPt:b.w+12),float(d.figureHeightPt>0?d.figureHeightPt:b.h+12));
     Metafile metafile(dc,frame,MetafileFrameUnitPoint,EmfTypeEmfPlusDual,L"YoungDraw\0Drawing\0");
     {Graphics g(&metafile);g.SetPageUnit(UnitPixel);g.SetSmoothingMode(SmoothingModeAntiAlias);g.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
     // EMF physical frames use device millimetres, which can differ from logical DPI.
     float dx=GetDeviceCaps(dc,HORZSIZE)>0?float(GetDeviceCaps(dc,HORZRES)*25.4/GetDeviceCaps(dc,HORZSIZE)):g.GetDpiX();
     float dy=GetDeviceCaps(dc,VERTSIZE)>0?float(GetDeviceCaps(dc,VERTRES)*25.4/GetDeviceCaps(dc,VERTSIZE)):g.GetDpiY();
-    g.ScaleTransform(dx/72.f,dy/72.f);g.TranslateTransform(float(6-b.x),float(6-b.y));render(g,sc);}
+    g.ScaleTransform(float(dx/72.f*printScale),float(dy/72.f*printScale));const double padding=d.figureWidthPt>0?0:6;g.TranslateTransform(float(padding-b.x),float(padding-b.y));render(g,sc);}
     ReleaseDC(nullptr,dc);return metafile.GetHENHMETAFILE();
 }
 std::unique_ptr<Bitmap> drawingBitmap(const Document& d,bool transparent,float dpi){
     auto sc=makeScene(d,measure);if(sc.items.empty())throw std::runtime_error("내보낼 그림이 없습니다.");
     auto b=sc.bounds;
-    const double scale=std::min(dpi>0?dpi/72.:2.5,(dpi>0?6000.:2000.)/std::max(b.w,b.h));
+    const double printScale=d.figureWidthPt>0?d.figureWidthPt/b.w:1.;
+    const double scale=std::min((dpi>0?dpi/72.:2.5)*printScale,(dpi>0?6000.:2000.)/std::max(b.w,b.h));
     const auto format=dpi>0&&!transparent?PixelFormat24bppRGB:PixelFormat32bppARGB;
     auto image=std::make_unique<Bitmap>(std::max(1,int(std::ceil(b.w*scale))),std::max(1,int(std::ceil(b.h*scale))),format);
     if(image->GetLastStatus()!=Ok)throw std::runtime_error("그림을 만들 수 없습니다.");
-    const float outputDpi=float(scale*72);
+    const float outputDpi=float(scale*72/printScale);
     if(dpi>0&&image->SetResolution(outputDpi,outputDpi)!=Ok)throw std::runtime_error("그림 해상도를 설정할 수 없습니다.");
     {
         Graphics g(image.get());g.SetPageUnit(UnitPixel);g.Clear(transparent?Color(0,0,0,0):Color(255,255,255,255));g.SetSmoothingMode(SmoothingModeHighQuality);g.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);

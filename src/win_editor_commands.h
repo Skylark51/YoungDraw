@@ -53,10 +53,19 @@ inline constexpr int imageVisibilityCommand = 277;
 inline constexpr int graphVisibilityCommand = 278;
 inline constexpr int selectImageLayerCommand = 279;
 inline constexpr int selectGraphLayerCommand = 280;
+inline constexpr int publicationStyleCommand = 281;
+inline constexpr int energyComparisonCommand = 282;
+inline constexpr int linkEnergySourceCommand = 283;
+inline constexpr int refreshEnergySourceCommand = 284;
+inline constexpr int chemicalTypographyCommand = 285;
+inline constexpr int mechanismLayoutAuditCommand = 286;
+inline constexpr int registerFigurePanelCommand = 287;
+inline constexpr int arrangeFigurePanelsCommand = 288;
+inline constexpr int tocFigureCommand = 289;
 inline constexpr int exportPngCommand = 247;
 inline constexpr int copyPngCommand = 248;
 
-inline constexpr bool isEditorCommand(int id){return (id>=100&&id<=selectGraphLayerCommand)||(id>=301&&id<=418);}
+inline constexpr bool isEditorCommand(int id){return (id>=100&&id<=tocFigureCommand)||(id>=301&&id<=418);}
 struct SelectionFormatting {
     bool properties=false,atoms=false,text=false,arrows=false,stroke=false;
     int commonFace=7;

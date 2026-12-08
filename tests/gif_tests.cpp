@@ -139,6 +139,12 @@ static void checkGrowingArrowAndInteraction(){
     arrow.id=start.nextId++;arrow.kind=ObjectKind::Curve;arrow.head=1;arrow.color="#ff0000";
     arrow.points={{-32,-24},{-12,-50},{12,-50},{32,-24}};
     start.objects.push_back(arrow);
+    AnimationStage base;base.structure=start;
+    const auto formatted=styledAnimationArrows(base,"#009e73",2.5);
+    check(formatted.structure.objects.back().color=="#009e73"&&formatted.structure.objects.back().width==2.5&&
+          formatted.structure.objects.front().color=="#0000ff"&&toNative(base.structure)==toNative(start),
+          "animation arrow styling preserves molecular data, interactions and the source stage");
+    check(bondAnimationGif({formatted,{end}},false)!=bondAnimationGif({base,{end}},false),"styled electron arrow is rendered into the exported GIF");
     auto gif=imageDocument(bondAnimationGif({{start},{end}},false));
     const auto& defaultEnds=imageCache.at(gif.objects.front().imageHex).ends;
     check(defaultEnds[18]-defaultEnds[17]==690,"the completed arrow has a default 650 ms hold before the structure changes");

@@ -21,6 +21,13 @@
 #include <windowsx.h>
 
 namespace yd::editor {
+AnimationStage styledAnimationArrows(const AnimationStage& original,const std::string& color,double width){
+    if(color.size()!=7||color[0]!='#'||color.find_first_not_of("0123456789abcdefABCDEF",1)!=std::string::npos||!std::isfinite(width)||width<.1||width>10)
+        throw std::runtime_error("화살표 색상은 #RRGGBB, 선 굵기는 0.1~10 pt로 지정하세요.");
+    auto result=original;
+    for(auto& arrow:result.structure.objects)if((arrow.kind==ObjectKind::Curve||arrow.kind==ObjectKind::Line)&&arrow.head){arrow.color=color;arrow.width=width;}
+    return result;
+}
 namespace {
 
 constexpr int transitionSteps=36;
@@ -944,8 +951,11 @@ void previewAction(HWND hwnd,AnimationPreview& preview,int id){
         for(size_t i=0;i+1<timeline.stages.size();++i){
             const auto& stage=timeline.stages[i];
             const bool arrows=timeline.hasArrows(i);
+            auto arrow=std::find_if(stage.structure.objects.begin(),stage.structure.objects.end(),[](const auto& o){return (o.kind==ObjectKind::Curve||o.kind==ObjectKind::Line)&&o.head;});
             rows.push_back({arrows?number(stage.arrowGrowth/100.):"-",
-                            arrows?number(stage.arrowHold/100.):"-",number(timeline.morphDuration(i)/100.)});
+                            arrows?number(stage.arrowHold/100.):"-",number(timeline.morphDuration(i)/100.),
+                            arrow==stage.structure.objects.end()?"-":arrow->color,
+                            arrow==stage.structure.objects.end()?"-":number(arrow->width)});
         }
         auto parseTimes=[&](const ui::Table& values){
             if(values.size()!=rows.size())throw std::runtime_error("구간 수를 유지하세요.");
@@ -953,7 +963,9 @@ void previewAction(HWND hwnd,AnimationPreview& preview,int id){
             auto read=[](const std::string& value,double minimum){return int(std::lround(numeric(value,minimum,30)*100));};
             for(size_t i=0;i<values.size();++i){
                 const auto& row=values[i];
+                if(row.size()!=5)throw std::runtime_error("시간과 화살표 서식 열을 유지하세요.");
                 const bool arrows=timeline.hasArrows(i);
+                if(arrows)styledAnimationArrows(timeline.stages[i],row[3],numeric(row[4],.1,10));
                 times.push_back({arrows?read(row[0],.36):timeline.stages[i].arrowGrowth,
                                  arrows?read(row[1],0):timeline.stages[i].arrowHold,
                                  read(row[2],arrows?.36:.72)});
@@ -961,20 +973,22 @@ void previewAction(HWND hwnd,AnimationPreview& preview,int id){
             return times;
         };
         auto result=ui::table(hwnd,L"결합 애니메이션 · 구간별 시간",
-            {L"화살표 그리기 (초)",L"완성된 화살표 유지 (초)",L"다음 구조로 전환 (초)"},rows,
+            {L"화살표 그리기 (초)",L"완성된 화살표 유지 (초)",L"다음 구조로 전환 (초)",L"전자 이동 화살표 색상",L"화살표 굵기 (pt)"},rows,
             [&](const ui::Table& values)->std::wstring{
                 try{parseTimes(values);return {};}
-                catch(const std::exception&){return L"시간은 30초 이하로 입력하세요. 그리기는 0.36초 이상, 구조 전환은 화살표가 있으면 0.36초, 없으면 0.72초 이상입니다.";}
+                catch(const std::exception& e){return ui::wide(e.what());}
             },false,L"1행은 1 → 2단계입니다. 시간은 1× 기준이며, 화살표가 없는 구간은 구조 전환 시간만 적용됩니다.");
         if(result){
             auto times=parseTimes(*result);
+            auto stages=timeline.stages;const int current=preview.stage();
             for(size_t i=0;i<times.size();++i){
-                auto& stage=timeline.stages[i];
+                auto& stage=stages[i];
+                if(timeline.hasArrows(i))stage=styledAnimationArrows(stage,(*result)[i][3],numeric((*result)[i][4],.1,10));
                 stage.arrowGrowth=times[i][0];
                 stage.arrowHold=times[i][1];
                 stage.morphTime=times[i][2];
             }
-            preview.updateTiming(preview.frame);
+            preview.replace(std::move(stages),current);
         }
     }else if(id==PreviewTiming){
         static const std::array<double,5> speeds={.5,.75,1.,1.5,2.};

@@ -55,9 +55,9 @@ try {
 } catch {
     # Windows permits a running executable to be renamed. Preserve its process
     # and open document while publishing the replacement at the usual path.
-    $taskPreviousExe = [IO.Path]::GetFullPath((Join-Path $projectDir ("build/YoungDraw-previous-" + (Get-Date -Format 'yyyyMMdd-HHmmss-fff') + '.exe')))
+    $taskPreviousExe = [IO.Path]::GetFullPath((Join-Path $projectDir 'build/locked-executables/YoungDraw.exe'))
     $taskBackupRoot = [IO.Path]::GetFullPath((Join-Path $projectDir 'build')) + [IO.Path]::DirectorySeparatorChar
-    if (!$taskPreviousExe.StartsWith($taskBackupRoot, [StringComparison]::OrdinalIgnoreCase) -or !(Test-Path -LiteralPath $taskRootExe -PathType Leaf)) { throw }
+    if (!$taskPreviousExe.StartsWith($taskBackupRoot, [StringComparison]::OrdinalIgnoreCase) -or !(Test-Path -LiteralPath $taskRootExe -PathType Leaf) -or !(Test-Path -LiteralPath (Split-Path $taskPreviousExe) -PathType Container) -or (Test-Path -LiteralPath $taskPreviousExe)) { throw }
     Move-Item -LiteralPath $taskRootExe -Destination $taskPreviousExe -ErrorAction Stop
     Copy-Item -LiteralPath $taskBuiltExe -Destination $taskRootExe -ErrorAction Stop
 }

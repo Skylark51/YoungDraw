@@ -6,7 +6,7 @@ if(MSVC)
   add_compile_options(/W4 /utf-8 /permissive-)
   set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 endif()
-add_library(youngdraw_core src/model.cpp src/ligand_spatial.cpp src/structure_templates.cpp src/layout.cpp src/layout_refine.cpp src/plot_data.cpp src/mechanism_data.cpp src/mechanism_graph.cpp src/mechanism_edit.cpp src/scene.cpp src/arrows.cpp)
+add_library(youngdraw_core src/model.cpp src/ligand_spatial.cpp src/structure_templates.cpp src/layout.cpp src/layout_refine.cpp src/plot_data.cpp src/figure_tools.cpp src/mechanism_data.cpp src/mechanism_graph.cpp src/mechanism_edit.cpp src/scene.cpp src/arrows.cpp)
 target_include_directories(youngdraw_core PUBLIC src)
 if(WIN32)
   add_library(youngdraw_storage src/win_storage.cpp src/win_projects.cpp src/win_recovery.cpp)
@@ -21,6 +21,7 @@ if(WIN32)
     src/win_editor_chrome.cpp
     src/win_editor_images.cpp
     src/win_editor_animation.cpp
+    src/win_figure_tools.cpp
     src/win_editor_render.cpp
     src/win_editor_files.cpp
     src/win_editor_clipboard.cpp

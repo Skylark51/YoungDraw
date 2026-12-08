@@ -22,7 +22,7 @@ CLIPFORMAT nativeFormat(){return CLIPFORMAT(RegisterClipboardFormatW(L"YoungDraw
 CLIPFORMAT sourceFormat(){return CLIPFORMAT(RegisterClipboardFormatW(L"Embed Source"));}
 CLIPFORMAT descriptorFormat(){return CLIPFORMAT(RegisterClipboardFormatW(L"Object Descriptor"));}
 HGLOBAL memory(const void* data,size_t size){auto h=GlobalAlloc(GMEM_MOVEABLE|GMEM_ZEROINIT,size);if(!h)return nullptr;auto p=GlobalLock(h);if(!p){GlobalFree(h);return nullptr;}memcpy(p,data,size);GlobalUnlock(h);return h;}
-SIZEL extent(const Document& d){auto b=makeScene(d).bounds;return {LONG(std::max(1.,b.w+12)*2540/72),LONG(std::max(1.,b.h+12)*2540/72)};}
+SIZEL extent(const Document& d){auto b=makeScene(d).bounds;return {LONG(std::max(1.,d.figureWidthPt>0?d.figureWidthPt:b.w+12)*2540/72),LONG(std::max(1.,d.figureHeightPt>0?d.figureHeightPt:b.h+12)*2540/72)};}
 HRESULT registerServer(){
     wchar_t executable[32768];if(!GetModuleFileNameW(nullptr,executable,32768))return HRESULT_FROM_WIN32(GetLastError());
     std::wstring base=L"Software\\Classes\\CLSID\\"+std::wstring(classKey);

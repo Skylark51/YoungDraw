@@ -1,4 +1,5 @@
 #include "win_editor_animation.h"
+#include "win_figure_tools.h"
 #include "win_editor_chrome.h"
 #include "win_editor_clipboard.h"
 #include "win_editor_commands.h"
@@ -230,6 +231,15 @@ void command(int id){
  case 232:shortcutSettings();break;
  case 233:showRecent();break;
  case reopenClosedDocumentCommand:reopenClosedDocumentTab();break;
+ case publicationStyleCommand:editPublicationStyle();break;
+ case energyComparisonCommand:editEnergyComparison();break;
+ case linkEnergySourceCommand:linkEnergySource(false);break;
+ case refreshEnergySourceCommand:linkEnergySource(true);break;
+ case chemicalTypographyCommand:editChemicalTypography();break;
+ case mechanismLayoutAuditCommand:inspectMechanismLayout();break;
+ case registerFigurePanelCommand:registerFigurePanel();break;
+ case arrangeFigurePanelsCommand:editFigurePanels();break;
+ case tocFigureCommand:editTocFigure();break;
  case bondAnimationCommand:createBondAnimation();break;
  case 143:case 144:case 145:case 146:case 147:case 148:case 149:editMechanismControls(id);break;
  case 186:if(isolatedStructureEditing){writeFile(isolatedStructureResult,toNative(doc));dirty=false;DestroyWindow(win);}else editTargetStructure();break;
