@@ -1668,6 +1668,19 @@ static void energyGapStyleChecks(HWND hwnd){
     }
 }
 
+static void figureMenuChecks(HWND hwnd){
+    const auto layout=GetSubMenu(GetMenu(hwnd),3);
+    check(GetMenuItemCount(layout)==6,"layout menu preserves five existing submenus and appends Figure panels");
+    const std::vector<std::pair<int,const wchar_t*>> existing={
+        {mechanismManagerCommand,L"메커니즘 관리·배치"},{143,L"단계·연결·화살표"},
+        {plotManagerCommand,L"그래프 관리·모양"},{139,L"그래프 반응·주석"},{190,L"객체 맞춤·간격"}};
+    for(size_t i=0;i<existing.size();++i){
+        wchar_t label[100]{};GetMenuStringW(layout,UINT(i),label,100,MF_BYPOSITION);
+        check(std::wstring(label)==existing[i].second&&GetMenuState(GetSubMenu(layout,int(i)),existing[i].first,MF_BYCOMMAND)!=UINT(-1),"existing layout submenu label position and command remain intact");
+    }
+    const auto panels=GetSubMenu(layout,5);
+    check(GetMenuState(panels,registerFigurePanelCommand,MF_BYCOMMAND)!=UINT(-1)&&GetMenuState(panels,arrangeFigurePanelsCommand,MF_BYCOMMAND)!=UINT(-1),"new Figure submenu routes panel registration and arrangement");
+}
 int main(int argc,char** argv){
     BYTE initialKeys[256]{};SetKeyboardState(initialKeys);
     OleInitialize(nullptr);GdiplusStartupInput startup;ULONG_PTR token;GdiplusStartup(&token,&startup,nullptr);
@@ -1730,6 +1743,9 @@ int main(int argc,char** argv){
         check(RegisterClassW(&wc)!=0,"register window");
         auto hwnd=CreateWindowExW(0,wc.lpszClassName,L"Tabs",WS_OVERLAPPEDWINDOW,0,0,1440,940,nullptr,nullptr,wc.hInstance,nullptr);
         check(hwnd&&documentTabs,"create native tab bar");
+        if(argc==2&&std::string(argv[1])=="--figure-menu-only"){
+            figureMenuChecks(hwnd);DestroyWindow(hwnd);imageCache.clear();appearance::shutdown();GdiplusShutdown(token);OleUninitialize();return 0;
+        }
         if(argc==2&&std::string(argv[1])=="--energy-gap-style-only"){
             energyGapStyleChecks(hwnd);DestroyWindow(hwnd);imageCache.clear();appearance::shutdown();GdiplusShutdown(token);OleUninitialize();return 0;
         }
@@ -1837,7 +1853,7 @@ int main(int argc,char** argv){
             for(int id:{182,183,mechanismManagerCommand,includeMechanismCommand,120,recognizeMechanismCommand})check(hit(id).Width==hit(id).Height&&hit(id).Width==54,"sidebar uses compact squares for tabs and actions");
             const int fullRight=right;right=180;repaint();check(hit(182).Y>hit(110).Y&&hit(120).Y>hit(mechanismManagerCommand).Y&&hit(120).GetRight()<=ww-12,"narrow sidebar wraps action cards into another row");right=fullRight;repaint();
             check(!present(111)&&hit(mechanismManagerCommand).Width/hit(mechanismManagerCommand).Height<1.2,"sidebar removes duplicate template entry and uses compact square cards");
-            auto layoutMenu=GetSubMenu(GetMenu(hwnd),3);check(GetMenuItemCount(layoutMenu)==5,"layout menu groups commands into five submenus");
+            figureMenuChecks(hwnd);auto layoutMenu=GetSubMenu(GetMenu(hwnd),3);
             check(GetMenuState(GetSubMenu(layoutMenu,4),190,MF_BYCOMMAND)!=UINT(-1)&&GetMenuState(GetSubMenu(layoutMenu,3),190,MF_BYCOMMAND)==UINT(-1),"alignment commands belong only to object alignment submenu");
             for(int id:{121,127,140,143,144,145,146,147,149,169})check(!present(id),"mechanism tools are consolidated into independent editor");
             for(auto& action:hits)check(!helpText(action.id).empty(),"every visible main button has help");
