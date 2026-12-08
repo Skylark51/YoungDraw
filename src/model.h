@@ -42,6 +42,7 @@ struct Atom { int id; Vec p; int element=6; int charge=0,isotope=0,explicitH=-1,
     std::optional<double> labelAlignment; // Horizontal bond reference within the label: 0 left, 1 right.
     Vec labelAdjustment; // Additional label translation in drawing points; skeleton stays fixed.
     std::optional<int> labelFace;
+    std::string labelFont; // Empty follows the document; selection formatting keeps implicit H/C semantics.
     MolecularValue partialCharge;
     std::string mullikenSpinColor;
     void preserveStyle(const Style& from,const Style& to);
@@ -72,6 +73,7 @@ struct Object {
     int sourceBond=0,targetBond=0; double sourceBondT=.5,targetBondT=.5;
     bool centerText=true;
     ArrowCross cross;
+    bool panelLabel=false; // Editable label belonging to a Figure panel group.
 };
 struct Slot { std::string label; std::vector<int> members; std::string energy; bool startsRow=false; };
 struct CaptionColor { int role=0,index=-1; std::string color; };
@@ -96,6 +98,8 @@ struct Reaction {
     bool fixedFrames=false; // Keep the explicit column and row of each stage during sizing.
     bool circularMerge=false; // Fit both directed branches to a shared circle.
     std::string energySymbol; // Empty retains the original unit-only header.
+    std::string fontFamily; // Empty follows the document caption font.
+    double arrowWidth=0; // 0 follows automatic mechanism arrow sizing.
     bool explicitConnections() const {return manualConnections||!links.empty();}
 };
 struct StructureBorder {
@@ -147,6 +151,9 @@ struct EnergyCrossing {
     std::optional<Vec> labelOffset; // Caption top center relative to the diamond, in plot points.
     double leaderWidth=.85; // Actual stroke width in points; 0 hides the leader.
 };
+struct EnergySource {
+    std::string path,table,unit="Hartree",quantity="ΔE",referenceState,referencePath;
+};
 struct EnergyPlot {
     int id=0; Vec p; double width=520,height=320;
     std::string title="Reaction coordinate",unit="kcal mol^{-1}";
@@ -178,8 +185,9 @@ struct EnergyPlot {
     std::vector<EnergyCrossing> crossings;
     double inkScale=1; // Graph and attached structure stroke weight; independent of font size.
     std::string energySymbol; // Empty preserves legacy axis titles; new graphs choose ΔE or ΔG.
+    std::optional<EnergySource> source;
 };
-struct Group { int id=0; std::vector<int> members; };
+struct Group { int id=0; std::vector<int> members; bool figurePanel=false; };
 enum class MeasurementKind { Distance, Angle };
 struct MolecularMeasurement {
     MeasurementKind kind;
@@ -188,6 +196,7 @@ struct MolecularMeasurement {
 };
 struct Document {
     Style style;
+    double figureWidthPt=0,figureHeightPt=0; // 0: ordinary canvas; positive: physical TOC output size.
     bool imagesLocked=false,graphsLocked=false;
     bool imagesVisible=true,graphsVisible=true;
     int bondGeometryVersion=1;

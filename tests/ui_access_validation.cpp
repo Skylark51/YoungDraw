@@ -222,7 +222,10 @@ int main(int argc,char** argv){
         window=CreateWindowExW(0,wc.lpszClassName,L"YoungDraw UI validation",WS_OVERLAPPEDWINDOW|WS_CLIPCHILDREN,0,0,1440,900,nullptr,nullptr,wc.hInstance,nullptr);check(window!=nullptr,"editor created");ShowWindow(window,SW_SHOWNOACTIVATE);UpdateWindow(window);
         inventory(GetMenu(window),"",1);for(const auto& item:availableEditorCommands(window))commands<<item.id<<','<<csv(ui::utf8(item.title))<<','<<csv(ui::utf8(item.detail))<<'\n';
         menus.flush();commands.flush();
-        auto project=projects::Project::create(projects::root(),L"Validation project");project.addDrawing(L"Example",toNative(mechanismDemo()));project.save();
+        // Existing evidence projects can be reused without creating task folders.
+        auto existingProject=env(L"YOUNGDRAW_UI_EXISTING_PROJECT");
+        auto project=existingProject.empty()?projects::Project::create(projects::root(),L"Validation project"):projects::Project::load(existingProject);
+        if(existingProject.empty()){project.addDrawing(L"Example",toNative(mechanismDemo()));project.save();}
         if(saveProbe){
             doc=mechanismDemo();filePath=(project.folder/L"validation-example.ydraw").wstring();writeFile(filePath,toNative(doc));expectedSaveFolder=project.folder;
             modal(window,L"#32770","save-saved-svg",[&]{check(!fileDialog(true,1),"native save probe cancels without export");});

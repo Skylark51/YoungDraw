@@ -225,7 +225,14 @@ std::vector<EditorCommandEntry> availableEditorCommands(HWND window){
         case 185:aliases=L"프로젝트 폴더 파일 관리 검색 ZIP 백업 project";break;
         case 227:aliases=L"분자 분석 주석 Mulliken spin 스핀 밀도";break;
         case 261:case 262:aliases=L"분자 분석 주석 거리 각도 원자 결합 annotation distance angle";break;
-        case 111:aliases=L"템플릿 갤러리 전체 탐색 template gallery";break;
+          case 111:aliases=L"템플릿 갤러리 전체 탐색 template gallery";break;
+          case publicationStyleCommand:aliases=L"Publication Style 논문 공통 서식 글꼴 선";break;
+          case energyComparisonCommand:aliases=L"Energy Profile spin 스핀 비교 경로 범례";break;
+          case linkEnergySourceCommand:case refreshEnergySourceCommand:aliases=L"Data Synchronization CSV TSV 원본 동기화 기준 에너지";break;
+          case chemicalTypographyCommand:aliases=L"Chemical Typography 산화수 전하 라디칼 동위원소 첨자";break;
+          case mechanismLayoutAuditCommand:aliases=L"Mechanism Auto Layout 겹침 정렬 위치 고정";break;
+          case registerFigurePanelCommand:case arrangeFigurePanelsCommand:aliases=L"Multi-panel Figure 패널 번호 정렬";break;
+          case tocFigureCommand:aliases=L"TOC Designer Graphical Abstract 출력 크기 규격";break;
         default:break;
         }
         if(aliases){if(!group.empty())group+=L" · ";group+=aliases;}

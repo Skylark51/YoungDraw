@@ -113,6 +113,7 @@ Scene makeScene(const Document& d,const Measure& measure){
     int owner=0;std::string strokeColor="#000000"; auto line=[&](Vec a,Vec b,double w,int dash=0){Primitive p;p.points={a,b};p.width=w;p.dash=dash;p.owner=owner;p.color=strokeColor;s.items.push_back(p);};
     for(auto& a:d.atoms){
         Style atomStyle=d.style;
+        if(!a.labelFont.empty())atomStyle.labelFont=a.labelFont;
         atomStyle.fontSize=a.labelSize.value_or(d.style.fontSize)*a.drawingScale;
         atomStyle.margin=a.labelMargin.value_or(d.style.margin)*a.drawingScale;
         atomStyle.labelFace=a.labelFace.value_or(d.style.labelFace);
@@ -162,7 +163,7 @@ Scene makeScene(const Document& d,const Measure& measure){
     for(const auto& a:d.atoms)if((a.charge&&!atomLabelHasCharge(a))||a.radical){
         double fs=a.labelSize.value_or(d.style.fontSize)*a.drawingScale;
         auto box=boxes.count(a.id)?boxes.at(a.id):Rect{a.p.x,a.p.y,0,0};
-        Primitive mark;mark.type=Primitive::Text;mark.owner=a.id;mark.textRole=13;mark.fontSize=fs*.7;mark.font=d.style.labelFont;mark.face=a.labelFace.value_or(d.style.labelFace);mark.color=a.color;
+        Primitive mark;mark.type=Primitive::Text;mark.owner=a.id;mark.textRole=13;mark.fontSize=fs*.7;mark.font=a.labelFont.empty()?d.style.labelFont:a.labelFont;mark.face=a.labelFace.value_or(d.style.labelFace);mark.color=a.color;
         int charge=atomLabelHasCharge(a)?0:a.charge;
         mark.text=(std::abs(charge)>1?std::to_string(std::abs(charge)):"")+(charge>0?"+":charge<0?"\xe2\x88\x92":"")+(a.radical==1?"\xe2\x80\xa2\xe2\x80\xa2":a.radical==3?"\xe2\x80\xa2\xe2\x80\xa2":a.radical?"\xe2\x80\xa2":"");
         double width=textWidth(measure,mark.text,mark.fontSize,mark.font,mark.face),height=mark.fontSize;
@@ -188,7 +189,8 @@ Scene makeScene(const Document& d,const Measure& measure){
             mark.owner=owner;
             mark.textRole=role;
             mark.fontSize=size;
-            mark.font=d.style.labelFont;
+            const auto* atom=d.atom(owner);
+            mark.font=atom&&!atom->labelFont.empty()?atom->labelFont:d.style.labelFont;
             mark.color=color;
             mark.text=std::move(text);
             const double width=textWidth(measure,mark.text,size,mark.font,mark.face);
@@ -376,7 +378,8 @@ Scene makeScene(const Document& d,const Measure& measure){
             s.items.push_back(p);
         }
     };
-    auto addText=[&](std::string value,Vec p,double size=9,std::string color="#000000",bool center=false,int role=0,int index=-1){Primitive t;t.type=Primitive::Text;t.owner=owner;t.textRole=role;t.textIndex=index;t.text=value;t.fontSize=size*d.style.fontSize/10.;t.face=d.style.labelFace;t.color=color;t.font=d.style.labelFont;if(t.font=="Arial")for(unsigned char c:value)if(c>=0xe3)t.font="Malgun Gothic";emitText(s.items,t,p,center,measure);};
+    std::string captionFont=d.style.labelFont;
+    auto addText=[&](std::string value,Vec p,double size=9,std::string color="#000000",bool center=false,int role=0,int index=-1){Primitive t;t.type=Primitive::Text;t.owner=owner;t.textRole=role;t.textIndex=index;t.text=value;t.fontSize=size*d.style.fontSize/10.;t.face=d.style.labelFace;t.color=color;t.font=captionFont;if(t.font=="Arial")for(unsigned char c:value)if(c>=0xe3)t.font="Malgun Gothic";emitText(s.items,t,p,center,measure);};
     for(auto& o:d.objects){owner=o.id;Primitive p;p.owner=o.id;p.points=o.points;p.width=o.width;p.color=o.color;p.filled=o.filled;p.fontSize=o.fontSize;p.font=o.font;p.dash=o.dash;p.face=o.face;p.closed=o.closed;p.text=o.text;
         if(o.points.empty())continue;
         if(o.kind==ObjectKind::Line&&!o.head&&o.autoRoute&&o.points.size()==2){
@@ -401,7 +404,7 @@ Scene makeScene(const Document& d,const Measure& measure){
         size_t count=parts.size();while(count&&parts[count-1].empty())count--;
         if(!count){addText("",at,8,"#000000",true,role,index);return;}
         double size=8;for(auto& reaction:d.reactions)if(reaction.id==owner)size=mechanismFontSize(reaction,d.style)*10/d.style.fontSize;
-        double total=0;auto width=[&](const std::string& text){return textWidth(measure,text,size*d.style.fontSize/10.,d.style.labelFont,d.style.labelFace);};
+        double total=0;auto width=[&](const std::string& text){return textWidth(measure,text,size*d.style.fontSize/10.,captionFont,d.style.labelFace);};
         auto gap=[&](){return size*d.style.fontSize/10.*.4;};
         for(size_t i=0;i<count;i++)total+=width(parts[i])+(i?width("/")+2*gap():0);
         if(total>available&&available>0){size*=available/total;total=available;}
@@ -421,7 +424,7 @@ Scene makeScene(const Document& d,const Measure& measure){
         if(!caption.name.empty())addText(caption.name,mid+Vec{0,belowY},font*10/d.style.fontSize,"#000000",true,11,int(i));
         if(i<reaction.below.size())addEnergy(reaction.below[i],mid+Vec{0,belowY+(caption.name.empty()?0:font*1.5*(1+std::count(caption.name.begin(),caption.name.end(),'\n')))},3,int(i),gap);
     };
-    for(auto& r:d.reactions){hiddenArrowIndices=r.hiddenArrows;owner=r.id;double font=mechanismFontSize(r,d.style),factor=font/d.style.fontSize;
+    for(auto& r:d.reactions){captionFont=r.fontFamily.empty()?d.style.labelFont:r.fontFamily;hiddenArrowIndices=r.hiddenArrows;owner=r.id;double font=mechanismFontSize(r,d.style),factor=font/d.style.fontSize;
         bool branched=false;
         std::map<int,int> incoming,outgoing;
         for(const auto& link:r.links){
@@ -1625,7 +1628,14 @@ Scene makeScene(const Document& d,const Measure& measure){
     double l=1e20,t=1e20,r=-1e20,b=-1e20;
     for(auto& p:s.items){double pl=1e20,pt=1e20,pr=-1e20,pb=-1e20;for(auto q:p.points){double pad=p.type==Primitive::Text?std::max(0.,p.textStrokeWidth/2):p.width/2;pl=std::min(pl,q.x-pad);pt=std::min(pt,q.y-pad);pr=std::max(pr,q.x+pad);pb=std::max(pb,q.y+pad);if(p.type==Primitive::Text){pr=std::max(pr,q.x+textWidth(measure,p.text,p.fontSize,p.font,p.face));pb=std::max(pb,q.y+p.fontSize*1.3*(1+std::count(p.text.begin(),p.text.end(),'\n')));if(p.rotation==-90){pr=q.x+p.fontSize*1.3;pt=q.y-textWidth(measure,p.text,p.fontSize,p.font,p.face);pb=q.y;}}}
         if(p.points.empty())continue;l=std::min(l,pl);t=std::min(t,pt);r=std::max(r,pr);b=std::max(b,pb);auto it=s.objectBounds.find(p.owner);if(it==s.objectBounds.end())s.objectBounds[p.owner]={pl,pt,pr-pl,pb-pt};else{auto& v=it->second;double x=std::min(v.x,pl),y=std::min(v.y,pt);v={x,y,std::max(v.x+v.w,pr)-x,std::max(v.y+v.h,pb)-y};}}
-    s.bounds=s.items.empty()?Rect{0,0,100,100}:Rect{l-6,t-6,r-l+12,b-t+12};return s;
+    s.bounds=s.items.empty()?Rect{0,0,100,100}:Rect{l-6,t-6,r-l+12,b-t+12};
+    if(d.figureWidthPt>0&&d.figureHeightPt>0){
+        s.outputWidthPt=d.figureWidthPt;s.outputHeightPt=d.figureHeightPt;
+        const double aspect=d.figureWidthPt/d.figureHeightPt;
+        const double width=std::max(s.bounds.w,s.bounds.h*aspect),height=width/aspect;
+        s.bounds={s.bounds.x+(s.bounds.w-width)/2,s.bounds.y+(s.bounds.h-height)/2,width,height};
+    }
+    return s;
 }
 static std::string escape(const std::string& v){std::string s;for(char c:v){if(c=='&')s+="&amp;";else if(c=='<')s+="&lt;";else if(c=='\"')s+="&quot;";else s+=c;}return s;}
 std::string hexToBase64(const std::string& hex){static const char* alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";auto digit=[](char c){return c>='0'&&c<='9'?c-'0':c>='a'&&c<='f'?c-'a'+10:c>='A'&&c<='F'?c-'A'+10:-1;};std::string bytes;for(size_t i=0;i+1<hex.size();){if(digit(hex[i])<0){i++;continue;}int hi=digit(hex[i++]),lo=digit(hex[i++]);if(lo<0)return {};bytes+=char(hi*16+lo);}std::string out;for(size_t i=0;i<bytes.size();i+=3){unsigned n=unsigned(static_cast<unsigned char>(bytes[i]))<<16;if(i+1<bytes.size())n|=unsigned(static_cast<unsigned char>(bytes[i+1]))<<8;if(i+2<bytes.size())n|=static_cast<unsigned char>(bytes[i+2]);out+=alphabet[(n>>18)&63];out+=alphabet[(n>>12)&63];out+=i+1<bytes.size()?alphabet[(n>>6)&63]:'=';out+=i+2<bytes.size()?alphabet[n&63]:'=';}return out;}
@@ -1654,7 +1664,7 @@ PublicationReport publicationCheck(const Scene& s,double widthPt){
         result.warnings.push_back(std::to_string(rasterImages)+" embedded raster images require manual DPI verification (color 300, grayscale 600, line art 1200).");
     return result;
 }
-std::string toSvg(const Scene& s,double widthPt){std::ostringstream o;o.imbue(std::locale::classic());o<<std::fixed<<std::setprecision(4);auto r=s.bounds;
+std::string toSvg(const Scene& s,double widthPt){if(widthPt<=0&&s.outputWidthPt>0)widthPt=s.outputWidthPt;std::ostringstream o;o.imbue(std::locale::classic());o<<std::fixed<<std::setprecision(4);auto r=s.bounds;
     const double printedWidth=widthPt>0?publicationCheck(s,widthPt).widthPt:r.w;
     const double printedHeight=widthPt>0?r.h*printedWidth/r.w:r.h;
     o<<"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\""<<printedWidth<<"pt\" height=\""<<printedHeight<<"pt\" viewBox=\""<<r.x<<' '<<r.y<<' '<<r.w<<' '<<r.h<<"\">\n<g stroke-linecap=\"round\" stroke-linejoin=\"round\">\n";

@@ -185,6 +185,7 @@ Document Document::subset(const std::vector<int>& selection) const {
     for(int id:out.allIds())out.nextId=std::max(out.nextId,id+1);for(auto& g:out.groups)out.nextId=std::max(out.nextId,g.id+1);return out;
 }
 void Atom::preserveStyle(const Style& from,const Style& to){
+    if(labelFont.empty()&&from.labelFont!=to.labelFont)labelFont=from.labelFont;
     if(!labelSize&&from.fontSize!=to.fontSize)labelSize=from.fontSize;
     if(!labelMargin&&from.margin!=to.margin)labelMargin=from.margin;
     if(!labelFace&&from.labelFace!=to.labelFace)labelFace=from.labelFace;

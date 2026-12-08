@@ -2,6 +2,7 @@
 #include "cdxml.h"
 #include "mechanism_data.h"
 #include "plot_data.h"
+#include "figure_tools.h"
 #include "win_editor_render.h"
 #include <wrl/client.h>
 #include <filesystem>
@@ -80,7 +81,7 @@ int main(){
     try{
         check(SUCCEEDED(office::start({nullptr,{}, {},editor::officePicture},false,false)),"Office test setup failed");
         std::filesystem::create_directories("office-storage-verification");
-        for(int scenario=0;scenario<6;++scenario){
+        for(int scenario=0;scenario<7;++scenario){
             auto d=mechanismDemo();
             if(scenario){
                 EnergyPlot p;p.id=d.nextId++;p.p={50,600};p.width=760;p.height=420;
@@ -92,10 +93,24 @@ int main(){
                 if(scenario==5)p=publicationPlot(p);
                 d.plots.push_back(p);
             }
+            if(scenario==6){
+                EnergySource source;source.path="energy.csv";source.table="State,Low spin,High spin\nR,0,2\nTS,10,12\nP,-4,-3\n";source.unit="kcal/mol";source.referenceState="R";source.referencePath="Low spin";
+                d.plots.front()=linkedEnergyData(d.plots.front(),source);
+                d=styledFigure(d,{"Arial",10,.8,1});
+                d=addFigurePanel(d,{d.reactions.front().id});
+                d=addFigurePanel(d,{d.plots.front().id});
+                std::vector<int> order;for(const auto& g:d.groups)if(g.figurePanel)order.push_back(g.id);
+                d=arrangedFigurePanels(d,order,2,20,10);d=tocFigure(d,504,240);
+            }
             auto base=std::filesystem::path("office-storage-verification")/std::to_string(scenario);
             auto storage=base.wstring()+L".ole",image=base.wstring()+L".emf";
             check(SUCCEEDED(office::exportEmbedded(d,storage.c_str(),image.c_str())),"Office export failed");
             verifyEmf(image);auto reopened=readObject(storage);
+            if(scenario==6){
+                auto emf=GetEnhMetaFileW(image.c_str());ENHMETAHEADER header{};GetEnhMetaFileHeader(emf,sizeof(header),&header);DeleteEnhMetaFile(emf);
+                check(std::abs((header.rclFrame.right-header.rclFrame.left)*72./2540.-504)<1&&std::abs((header.rclFrame.bottom-header.rclFrame.top)*72./2540.-240)<1,"Office vector preview uses the requested physical TOC dimensions");
+                auto bitmap=editor::drawingBitmap(d,false,72);check(std::abs(int(bitmap->GetWidth())-504)<=1&&std::abs(int(bitmap->GetHeight())-240)<=1,"raster export uses the same physical TOC size at 72 dpi");
+            }
             check(toNative(reopened)==toNative(d),"Office disk save/reopen changed editing source");
             addMechanismBranch(reopened.reactions[0],0);
             if(!reopened.plots.empty())reopened.plots[0].series[0].values[1]+=1.25;
@@ -103,7 +118,7 @@ int main(){
             verifyEmf(image);check(toNative(readObject(storage))==toNative(reopened),"Office re-edit was not preserved");
             editLifecycle(d,reopened);
         }
-        std::cout<<"Office storage: mechanism and 5 complex graphs saved, reopened, edited and saved again; EMF presentations valid\n";
+        std::cout<<"Office storage: mechanism, 5 complex graphs and a linked multi-panel TOC Figure saved, reopened, edited and saved again; EMF presentations valid\n";
     }catch(const std::exception& e){std::cerr<<e.what()<<'\n';result=1;}
     Gdiplus::GdiplusShutdown(token);OleUninitialize();return result;
 }

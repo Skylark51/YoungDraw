@@ -322,6 +322,21 @@ HMENU sub2=CreatePopupMenu();AppendMenuW(sub2,MF_STRING,plotManagerCommand,L"그
 HMENU sub3=CreatePopupMenu();AppendMenuW(sub3,MF_STRING,139,L"반응 이름·화살표…");AppendMenuW(sub3,MF_STRING,142,L"그래프 구간별 색상…");AppendMenuW(sub3,MF_STRING,151,L"스핀 교차점…");AppendMenuW(sub3,MF_STRING,plotAnnotationsCommand,L"그래프 TS·이름 위치…");AppendMenuW(sub3,MF_STRING,addEnergyGapCommand,L"에너지 갭…");AppendMenuW(sub3,MF_STRING,135,L"그래프 양쪽 분기 추가…");AppendMenuW(layout,MF_POPUP,(UINT_PTR)sub3,L"그래프 반응·주석");
 HMENU sub4=CreatePopupMenu();AppendMenuW(sub4,MF_STRING,190,L"선택 객체 왼쪽 맞춤\tCtrl+Shift+Alt+L");AppendMenuW(sub4,MF_STRING,191,L"선택 객체 가로 중앙 맞춤\tCtrl+Shift+Alt+C");AppendMenuW(sub4,MF_STRING,192,L"선택 객체 오른쪽 맞춤\tCtrl+Shift+Alt+R");AppendMenuW(sub4,MF_STRING,193,L"선택 객체 위쪽 맞춤\tCtrl+Shift+Alt+T");AppendMenuW(sub4,MF_STRING,194,L"선택 객체 상하 중앙 맞춤\tCtrl+Shift+Alt+M");AppendMenuW(sub4,MF_STRING,195,L"선택 객체 아래쪽 맞춤\tCtrl+Shift+Alt+B");AppendMenuW(sub4,MF_STRING,196,L"선택 객체 가로 간격 배분\tCtrl+Shift+Alt+H");AppendMenuW(sub4,MF_STRING,197,L"선택 객체 세로 간격 배분\tCtrl+Shift+Alt+V");AppendMenuW(layout,MF_POPUP,(UINT_PTR)sub4,L"객체 맞춤·간격");
 }menu(L"보기(&V)",{{230,L"명령 검색…\tCtrl+Shift+F"},{231,L"도움말…\tF1"},{232,L"단축키 호환…"},{thirdPartyNoticesCommand,L"오픈소스 라이선스…"},{184,L"배경 · 테마…"},{showMolecularAnnotationsCommand,L"분자 주석 표시"},{176,L"레이어 패널"},{107,L"화면 맞춤"},{134,L"그림 영역 표시"},{140,L"메커니즘 예제"}});if(isolatedStructureEditing){auto file=GetSubMenu(bar,0);while(GetMenuItemCount(file)>0)DeleteMenu(file,0,MF_BYPOSITION);AppendMenuW(file,MF_STRING,186,L"적용하고 돌아가기\tCtrl+S");AppendMenuW(file,MF_STRING,187,L"취소하고 돌아가기\tCtrl+W");AppendMenuW(file,MF_SEPARATOR,0,nullptr);AppendMenuW(file,MF_STRING,exportTiffCommand,L"고해상도 TIFF로 저장…");for(int id:{120,130,spinMultiplicityPlotCommand,167,169,insertBranchArrowsCommand,externalMechanismCommand,bondAnimationCommand,recognizeMechanismCommand,186,140,141})EnableMenuItem(bar,id,MF_BYCOMMAND|MF_GRAYED);EnableMenuItem(file,186,MF_BYCOMMAND|MF_ENABLED);}
+ if(!isolatedStructureEditing){
+    auto file=GetSubMenu(bar,0),edit=GetSubMenu(bar,1),layout=GetSubMenu(bar,3);
+    AppendMenuW(file,MF_STRING,tocFigureCommand,L"TOC와 Graphical Abstract 규격…");
+    AppendMenuW(edit,MF_STRING,publicationStyleCommand,L"논문 Figure 공통 서식…");
+    AppendMenuW(edit,MF_STRING,chemicalTypographyCommand,L"화학 첨자 표기 점검…");
+    auto graphs=GetSubMenu(layout,2);
+    AppendMenuW(graphs,MF_STRING,energyComparisonCommand,L"경로와 스핀 비교 서식…");
+    AppendMenuW(graphs,MF_STRING,linkEnergySourceCommand,L"원본 에너지 표 연결…");
+    AppendMenuW(graphs,MF_STRING,refreshEnergySourceCommand,L"원본 에너지 갱신 미리보기…");
+    AppendMenuW(GetSubMenu(layout,0),MF_STRING,mechanismLayoutAuditCommand,L"겹침 점검과 간격…");
+    HMENU panels=CreatePopupMenu();
+    AppendMenuW(panels,MF_STRING,registerFigurePanelCommand,L"선택 영역을 패널로 등록");
+    AppendMenuW(panels,MF_STRING,arrangeFigurePanelsCommand,L"패널 순서와 간격…");
+    AppendMenuW(layout,MF_POPUP,(UINT_PTR)panels,L"다중 패널 Figure");
+ }
  if(!SetMenu(hwnd,bar))DestroyMenu(bar);refreshAppearance();}
 void refreshAppearance(){const auto& p=appearance::palette();ink=p.text;muted=p.muted;accent=p.accent;border=p.edge;appearance::titlebar(win);HBRUSH old=menuBackground;menuBackground=CreateSolidBrush(RGB(p.chrome.GetR(),p.chrome.GetG(),p.chrome.GetB()));MENUINFO info{sizeof(info)};info.fMask=MIM_BACKGROUND;info.hbrBack=menuBackground;if(GetMenu(win))SetMenuInfo(GetMenu(win),&info);if(old)DeleteObject(old);DrawMenuBar(win);if(documentTabs)InvalidateRect(documentTabs,nullptr,FALSE);redraw();}
 

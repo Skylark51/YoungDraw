@@ -1,4 +1,5 @@
 #include "win_theme.h"
+#include "figure_tools.h"
 #include "win_editor_clipboard.h"
 #include "win_editor_files.h"
 #include "win_editor_render.h"
@@ -106,10 +107,11 @@ std::vector<ui::TemplateCard>& templateCards(size_t& unreadable){
     return cache.cards;
 }
 void saveCurrentTemplate(){
-    Document fragment=selection.empty()?doc:selectedDocument();
+    Document fragment=figureTemplate(selection.empty()?doc:selectedDocument());
     if(fragment.allIds().empty())throw std::runtime_error("템플릿으로 저장할 객체가 없습니다.");
-    auto result=ui::form(win,L"템플릿 저장",{{L"템플릿 이름","새 템플릿"},{L"분류(폴더)","일반"}});
+    auto result=ui::form(win,L"템플릿 저장",{{L"템플릿 이름","새 템플릿"},{L"분류(폴더)","일반"},{L"저장 범위",selection.empty()?"0":"1",false,{L"Figure 전체",L"선택 영역"}}});
     if(!result)return;
+    fragment=figureTemplate((*result)[2]=="0"?doc:(selection.empty()?doc:selectedDocument()));
     auto path=templateLocation(ui::wide((*result)[0]),ui::wide((*result)[1]));
     if(fs::exists(path)&&appearance::messageBox(win,L"같은 이름의 템플릿을 덮어쓰시겠습니까?",L"템플릿 저장",MB_YESNO|MB_ICONQUESTION)!=IDYES)return;
     fs::create_directories(path.parent_path());

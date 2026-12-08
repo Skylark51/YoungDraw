@@ -14,6 +14,7 @@ struct AnimationStage {
 std::vector<AnimationStage> animationMechanismStages(const Document& source,const Reaction& reaction,
                                                     const std::vector<size_t>& route={});
 enum class AnimationBackground { Theme, Transparent, White };
+AnimationStage styledAnimationArrows(const AnimationStage&,const std::string& color,double width);
 std::string bondAnimationGif(std::vector<AnimationStage> stages,bool repeat=true,
                              AnimationBackground background=AnimationBackground::White);
 void createBondAnimation();

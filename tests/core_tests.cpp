@@ -1,6 +1,7 @@
 #include "model.h"
 #include "scene.h"
 #include "plot_data.h"
+#include "figure_tools.h"
 #ifdef TEST_CDXML
 #include "cdxml.h"
 #include "lab_templates_data.h"
@@ -11,6 +12,56 @@
 using namespace yd;
 int checks=0;static void check(bool v,const char* name){checks++;if(!v)throw std::runtime_error(name);}
 int main(){try{
+ {
+    auto original=coordinateDemo();auto& p=original.plots.front();
+    EnergySource source;source.path="energies.csv";source.table="State,Singlet,Triplet\nR,-100,-99.99\nTS,-99.98,\nP,-100.01,-100.005\n";source.referenceState="R";source.referencePath="Singlet";
+    auto linked=linkedEnergyData(p,source);
+    check(linked.energySymbol=="ΔE"&&linked.unit=="kcal mol^{-1}","source energy kind is explicit and output unit is converted");
+    check(std::abs(linked.series[0].values[1]-12.5501894813)<1e-7,"Hartree differences are converted after subtracting the shared reference");
+    check(std::abs(linked.series[1].values[0]-6.2750947406)<1e-7,"all spin paths share one reference rather than separate zeroes");
+    check(!linked.series[1].hasValue(1),"missing source cells stay absent");
+    auto annotated=linked;annotated.states[1].labelPlacement=1;annotated.states[1].labelPath=1;auto reordered=source;reordered.table="State,Triplet,Singlet\nR,-99.99,-100\nTS,,-99.98\nP,-100.005,-100.01\n";
+    check(linkedEnergyData(annotated,reordered).states[1].labelPath==0,"source column reordering preserves path-specific annotation identity");
+    auto compared=comparisonStyle(linked);check(compared.series[0].color!=compared.series[1].color&&compared.series[0].marker!=compared.series[1].marker&&compared.series[0].values==linked.series[0].values,"comparison preset distinguishes paths and preserves exact energies");
+    auto revised=source;revised.table="State,Singlet,Triplet\nR,-100,-99.99\nTS,-99.97,\nP,-100.01,-100.005\n";
+    auto updated=linkedEnergyData(linked,revised);check(energyChanges(linked,updated).size()==1,"source refresh reports only the changed numeric cell");
+    revised.unit="kJ/mol";revised.table="State,Singlet\nR,4.184\nP,8.368\n";auto kj=linkedEnergyData(p,revised);check(std::abs(kj.series[0].values[1]-1)<1e-12,"kJ conversion is numeric rather than relabeling");
+    revised.referenceState="missing";bool rejected=false;try{linkedEnergyData(p,revised);}catch(...){rejected=true;}check(rejected,"missing reference is rejected");
+    for(const std::string bad:{"State,A,A\nR,0,1\nP,2,3","State,A\nR,0\nR,1","State,A\nR,nan\nP,1","State,A\nR,0,1\nP,1,2"}){rejected=false;try{readEnergySourceTable(bad);}catch(...){rejected=true;}check(rejected,"malformed source table is rejected without a partial update");}
+    check(readEnergySourceTable("State\t\"Path, one\"\nR\t0\nP\t1\n")[0][1]=="Path, one","quoted TSV source headers preserve path names");
+    original.plots.front()=linked;const auto independent=figureTemplate(original);check(independent.plots.front().source->path.empty()&&!original.plots.front().source->path.empty()&&independent.plots.front().source->table==source.table,"Figure template retains numeric provenance and detaches external refresh");
+    original=tocFigure(original,240,120);auto output=makeScene(original);check(std::abs(output.bounds.w/output.bounds.h-2)<1e-12,"TOC output preserves the chosen aspect without moving scientific coordinates");
+    auto svg=toSvg(output);check(svg.find("width=\"240.0000pt\" height=\"120.0000pt\"")!=std::string::npos,"SVG emits exact physical TOC size");
+    History undo;auto snapshot=original;undo.checkpoint(original);original=styledFigure(original,{"Arial",10,.8,1});check(undo.undo(original),"Figure formatting is a complete undo transaction");
+#ifdef TEST_CDXML
+    check(toNative(fromNative(toNative(snapshot)))==toNative(snapshot),"linked source and TOC dimensions survive native round trip");
+    check(toNative(fromCdxml(toCdxml(snapshot)))==toNative(snapshot),"linked source and TOC dimensions survive CDXML and Office source representation");
+#endif
+ }
+ {
+    Document original;int a=original.addAtom({0,0},27),b=original.addAtom({30,0},8),bond=original.addBond(a,b);original.atom(a)->label="CoIII";original.atom(b)->charge=-1;original.atom(b)->radical=1;original.atom(b)->isotope=18;
+    auto styled=styledFigure(original,{"Arial",10,.8,1});check(styled.atom(b)->charge==-1&&styled.atom(b)->radical==1&&styled.atom(b)->isotope==18&&styled.bond(bond)->kind==original.bond(bond)->kind,"Figure typography preserves charge isotope radical and bond identity");
+    check((styled.atom(a)->p-original.atom(a)->p).length()==0&&styled.atom(a)->label=="Co^{III}","oxidation normalization preserves atom coordinates");
+    const auto partial=styledFigure(original,{"Times New Roman",12,.8,1},{b});check(partial.atom(b)->labelFont=="Times New Roman"&&partial.atom(a)->labelFont.empty()&&partial.style.labelFont==original.style.labelFont,"selection font formatting leaves unselected atoms and document defaults unchanged");
+    Document scaled;const int scaledAtom=scaled.addAtom({0,0},8);scaled.atom(scaledAtom)->drawingScale=2;auto scaledStyle=styledFigure(scaled,{"Arial",10,.8,1});check(std::abs(scaledStyle.atom(scaledAtom)->labelSize.value()*2-10)<1e-9,"publication font size is physical even on previously scaled structures");
+    auto styledMechanism=styledFigure(mechanismDemo(),{"Arial",10,.8,1});check(styledMechanism.reactions.front().arrowWidth==1&&styledMechanism.reactions.front().fontFamily=="Arial","common publication style reaches generated mechanism arrows and captions");
+    original=addFigurePanel(original,{a,b});int first=original.groups.back().id;int c=original.addAtom({200,70},7);original=addFigurePanel(original,{c});int second=original.groups.back().id;
+    auto panels=arrangedFigurePanels(original,{second,first},2,20,10);check(panels.groups.size()==original.groups.size()&&panels.atoms.size()==original.atoms.size(),"panel reordering preserves group and chemical identities");
+    check(std::abs((panels.atom(a)->p-panels.atom(b)->p).length()-30)<1e-9,"panel placement preserves internal bond distances");
+    auto label=[&](int group){for(const auto& g:panels.groups)if(g.id==group)for(int id:g.members)for(const auto& o:panels.objects)if(o.id==id&&o.panelLabel)return o.text;return std::string();};
+    check(label(second)=="(a)"&&label(first)=="(b)","panel labels update after reordering");
+#ifdef TEST_CDXML
+    check(toNative(fromCdxml(toCdxml(panels)))==toNative(panels),"panel metadata and editable labels survive CDXML round trip");
+    check(toNative(fromNative(toNative(styled)))==toNative(styled),"chemical typography survives native round trip");
+#endif
+    Document overlapping;Object x;x.id=overlapping.nextId++;x.kind=ObjectKind::Rectangle;x.points={{0,0},{50,50}};overlapping.objects.push_back(x);x.id=overlapping.nextId++;x.points={{25,25},{75,75}};overlapping.objects.push_back(x);check(!figureOverlaps(overlapping).empty(),"overlap audit finds intersecting independent objects");
+    auto mechanism=mechanismDemo();const int mechanismId=mechanism.reactions.front().id;int distant=mechanism.addAtom({4000,3000},8);
+    auto spaced=spacedMechanism(mechanism,mechanismId,20,false);check((spaced.atom(distant)->p-mechanism.atom(distant)->p).length()==0&&spaced.reactions.front().slots.size()==mechanism.reactions.front().slots.size(),"mechanism spacing preserves unselected content and stage identities");
+#ifdef TEST_CDXML
+    check(toNative(spacedMechanism(mechanism,mechanismId,20,true))==toNative(mechanism),"mechanism position-preserving inspection leaves the entire document unchanged");
+#endif
+    mechanism.reactions.front().fixedFrames=true;bool locked=false;try{spacedMechanism(mechanism,mechanismId,20,false);}catch(...){locked=true;}check(locked,"automatic spacing respects fixed mechanism frames");
+ }
  {Document d;int metal=d.addAtom({0,60},26),oxygen=d.addAtom({0,0},8);int bond=d.addBond(metal,oxygen,BondKind::Single);d.atom(oxygen)->label="OO";
   auto label=[&](const Scene& sc){for(const auto& p:sc.items)if(p.owner==oxygen&&p.type==Primitive::Text&&p.text=="OO")return p;throw std::runtime_error("missing OO label");};
   auto baseline=makeScene(d);auto original=label(baseline);

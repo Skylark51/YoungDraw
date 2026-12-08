@@ -155,7 +155,7 @@ static double mechanismArrowScale(const Reaction& r,const Style& style){
     const double relative=std::sqrt(std::max(1.,mechanismArrowLength(r,style)/(mechanismFontSize(r,style)*6)));
     return 1.+.75*(1.-1./relative);
 }
-double mechanismArrowWeight(const Reaction& r,const Style& style){double font=mechanismFontSize(r,style);return std::max(1.35,font*.105)*mechanismArrowScale(r,style);}
+double mechanismArrowWeight(const Reaction& r,const Style& style){if(r.arrowWidth>0)return r.arrowWidth;double font=mechanismFontSize(r,style);return std::max(1.35,font*.105)*mechanismArrowScale(r,style);}
 double mechanismArrowHead(const Reaction& r,const Style& style){double font=mechanismFontSize(r,style);return std::max(1.35,font*.106)*mechanismArrowScale(r,style);}
 namespace {
 struct CycleBox {double x,y,w,h;};
