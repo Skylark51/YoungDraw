@@ -1521,12 +1521,13 @@ static void carbonRadicalChecks(HWND hwnd){
             SendMessageW(hwnd,WM_CHAR,'*',0);
             check(doc.atom(a)->radical==2&&!carbonVisible(doc),"radical shortcut marks the skeletal vertex without forcing C");
             SendMessageW(hwnd,WM_CHAR,'c',0);
-            check(doc.atom(a)->element==6&&doc.atom(a)->radical==2&&!carbonVisible(doc),"first C selects skeletal carbon while keeping the radical");
+            check(doc.atom(a)->element==6&&doc.atom(a)->radical==2&&carbonVisible(doc),"first C displays carbon while keeping the radical");
             SendMessageW(hwnd,WM_CHAR,'C',0);
             check(doc.atom(a)->element==17&&doc.atom(a)->radical==2,"repeated C cycles to chlorine while keeping the radical");
-            check(history.undo(doc)&&doc.atom(a)->element==6&&doc.atom(a)->radical==2&&!carbonVisible(doc),"undoing element cycling restores the vertex radical");
+            check(history.undo(doc)&&doc.atom(a)->element==6&&doc.atom(a)->radical==2&&carbonVisible(doc),"undoing element cycling restores the labeled carbon radical");
             SendMessageW(hwnd,WM_CHAR,'*',0);
-            check(!doc.atom(a)->radical&&!carbonVisible(doc),"radical shortcut toggles off without adding a carbon label");
+            check(!doc.atom(a)->radical&&carbonVisible(doc),"radical shortcut toggles off and preserves the typed carbon label");
+            doc.atom(a)->label.clear();
             history.clear();
             const auto before=toNative(doc);
             history.checkpoint(doc);doc.atom(a)->label="C";
@@ -1539,7 +1540,7 @@ static void carbonRadicalChecks(HWND hwnd){
             check(carbonVisible(doc)&&doc.atom(a)->charge==1&&doc.atom(a)->radical==2,"explicit carbon preserves charge and radical");
             hotkey('0');check(carbonVisible(doc),"clearing annotations preserves the explicit carbon symbol");
             hotkey('n');check(doc.atom(a)->element==7&&doc.atom(a)->label.empty(),"another element shortcut removes the explicit C label");
-            hotkey('c');check(doc.atom(a)->element==6&&!carbonVisible(doc),"converting another element to carbon uses skeletal display");
+            hotkey('c');check(doc.atom(a)->element==6&&carbonVisible(doc),"converting another element to carbon displays C");
             hotkey('C');check(doc.atom(a)->element==17&&doc.atom(a)->label.empty(),"uppercase and lowercase C share the element cycle");
             selection.clear();hoverAtom=hoverBond=0;
 }

@@ -69,15 +69,18 @@ bool cycleHoveredElement(char key){
     std::stable_sort(candidates.begin(),candidates.end(),[](int a,int b){return symbol(a).size()<symbol(b).size();});
     if(letter=='B'){auto br=std::find(candidates.begin(),candidates.end(),35);std::rotate(candidates.begin()+1,br,br+1);}
     size_t index=0;
-    const bool repeated=elementCycle.atom==atom->id&&elementCycle.letter==letter&&elementCycle.element==atom->element&&elementCycle.tab==int(activeDocument)&&atom->label.empty();
+    const bool cycleLabel=atom->label.empty()||(letter=='C'&&atom->element==6&&atom->label=="C");
+    const bool repeated=elementCycle.atom==atom->id&&elementCycle.letter==letter&&elementCycle.element==atom->element&&elementCycle.tab==int(activeDocument)&&cycleLabel;
     if(repeated){
         auto current=std::find(candidates.begin(),candidates.end(),atom->element);
         if(current!=candidates.end())index=(size_t(current-candidates.begin())+1)%candidates.size();
     }
     const int id=atom->id,next=candidates[index];
+    // A typed carbon must be visible before the next C key advances to chlorine.
+    const std::string label=letter=='C'&&next==6?"C":"";
     const int explicitH=letter=='O'&&repeated&&doc.hydrogens(id)==1?0:-1;
-    if(atom->element!=next||!atom->label.empty()||atom->isotope||
-       (letter=='O'&&atom->explicitH!=explicitH)){history.checkpoint(doc);setAtomElement(doc,id,next);atom=doc.atom(id);atom->label.clear();atom->labelRuns.clear();atom->explicitH=explicitH;selection={id};changed();}
+    if(atom->element!=next||atom->label!=label||atom->isotope||
+       (letter=='O'&&atom->explicitH!=explicitH)){history.checkpoint(doc);setAtomElement(doc,id,next);atom=doc.atom(id);atom->label=label;atom->labelRuns.clear();atom->explicitH=explicitH;selection={id};changed();}
     elementCycle={id,next,int(activeDocument),letter};
     status=letter=='O'?L"O · 다시 누르면 OH / O 전환":ui::wide(symbol(next))+L" · 같은 알파벳을 다시 누르면 다음 원소";redraw();return true;
 }

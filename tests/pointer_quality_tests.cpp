@@ -388,8 +388,23 @@ static void typingToolsRegression(){
     doc={};selection.clear();history.clear();hoverAtom=hoverBond=0;tool=Select;resetElementCycle();
     const auto empty=toNative(doc);command(204);check(tool==Wedge,"combined stereo button selects wedge");hotkey('j');check(tool==Hash&&stereoBondIcon()==205,"J toggles to hash and updates icon");hotkey('j');check(tool==Wedge&&stereoBondIcon()==204,"J toggles back to wedge");check(toNative(doc)==empty&&!history.undo(doc),"tool switching does not edit the document");
     const int a=doc.addAtom({0,0}),b=doc.addAtom({30,0});const int bond=doc.addBond(a,b);history.clear();const auto before=toNative(doc);
+    auto carbonVisible=[&](const Document& drawing){
+        const auto picture=makeScene(drawing);
+        return std::any_of(picture.items.begin(),picture.items.end(),[&](const Primitive& item){return item.type==Primitive::Text&&item.owner==a&&item.text=="C";});
+    };
+    hoverAtom=a;SendMessageW(win,WM_CHAR,'c',1);
+    check(doc.atom(a)->element==6&&carbonVisible(doc),"first C displays carbon on an unlabeled skeletal atom");
+    for(const auto& saved:{fromNative(toNative(doc)),fromCdxml(toCdxml(doc))})check(carbonVisible(saved),"typed carbon remains visible after save and reopen");
+    check(history.undo(doc)&&toNative(doc)==before&&!history.undo(doc),"first C is one undoable label change");
+    check(history.redo(doc)&&carbonVisible(doc),"redo restores the typed carbon label");
+    SendMessageW(win,WM_CHAR,'C',1);
+    check(doc.atom(a)->element==17&&doc.atom(a)->label.empty(),"second C advances from visible carbon to chlorine");
+    check(history.undo(doc)&&carbonVisible(doc),"undo chlorine restores the visible carbon");
+    resetElementCycle();hotkey('c');check(carbonVisible(doc),"a fresh C sequence starts with visible carbon");
+    hotkey('c');check(doc.atom(a)->element==17,"visible carbon keeps repeat cycling available");
+    hotkey('n');resetElementCycle();
     hoverAtom=a;hotkey('b');check(doc.atom(a)->element==5,"first B chooses boron");hotkey('b');check(doc.atom(a)->element==35,"second B chooses bromine");
-    check(history.undo(doc)&&doc.atom(a)->element==5,"element cycling undoes one key at a time");hotkey('C');check(doc.atom(a)->element==6,"changing the letter starts with carbon");hotkey('c');check(doc.atom(a)->element==17,"case insensitive repeat selects chlorine");
+    check(history.undo(doc)&&doc.atom(a)->element==5,"element cycling undoes one key at a time");hotkey('C');check(doc.atom(a)->element==6&&carbonVisible(doc),"changing the letter starts with visible carbon");hotkey('c');check(doc.atom(a)->element==17,"case insensitive repeat selects chlorine");
     hoverAtom=b;hotkey('b');check(doc.atom(b)->element==5,"another atom starts a new sequence");
     resetElementCycle();hoverAtom=a;hotkey('o');hotkey('o');check(doc.atom(a)->element==8&&doc.hydrogens(a)==0,"O repeats to bare oxygen");hotkey('o');check(doc.atom(a)->element==8&&doc.hydrogens(a)==1,"O restores automatic hydrogen");hotkey('o');check(doc.atom(a)->element==8,"repeated O keeps oxygen");
     check(doc.atoms.size()==2&&doc.bonds.size()==1&&doc.bond(bond)->a==a&&doc.bond(bond)->b==b,"typing elements preserves bonds and positions");
