@@ -339,8 +339,8 @@ static void editingRegression(HWND hwnd){
     doc={};root=doc.addAtom({0,0});end=doc.addAtom({30,0},8);doc.addBond(root,end);hoverAtom=end;selection={end};
     check(doc.hydrogens(end)==1,"terminal oxygen defaults to OH");history.clear();resetElementCycle();hotkey('o');
     check(doc.atom(end)->element==8&&doc.hydrogens(end)==1,"first O selects oxygen with automatic hydrogens");
-    hotkey('O');check(doc.atom(end)->element==76,"repeated O cycles to osmium");
-    check(history.undo(doc)&&doc.atom(end)->element==8,"element cycling supports undo");
+    hotkey('O');check(doc.atom(end)->element==8&&doc.hydrogens(end)==0,"repeated O keeps oxygen and hides its implicit H");
+    check(history.undo(doc)&&doc.atom(end)->element==8&&doc.hydrogens(end)==1,"oxygen shortcut supports undo");
     command(308);check(doc.hydrogens(end)==0&&doc.atom(end)->explicitH==0,"oxygen palette toggles OH to bare O");
     auto bare=toNative(doc);check(fromNative(bare).hydrogens(end)==0&&fromCdxml(toCdxml(doc)).hydrogens(end)==0,"bare oxygen survives saving");
     check(history.undo(doc)&&doc.hydrogens(end)==1,"bare oxygen toggle supports undo");command(308);check(doc.hydrogens(end)==0,"oxygen palette toggles OH to O too");command(308);check(doc.hydrogens(end)==1,"repeating oxygen restores automatic H");
@@ -391,7 +391,7 @@ static void typingToolsRegression(){
     hoverAtom=a;hotkey('b');check(doc.atom(a)->element==5,"first B chooses boron");hotkey('b');check(doc.atom(a)->element==35,"second B chooses bromine");
     check(history.undo(doc)&&doc.atom(a)->element==5,"element cycling undoes one key at a time");hotkey('C');check(doc.atom(a)->element==6,"changing the letter starts with carbon");hotkey('c');check(doc.atom(a)->element==17,"case insensitive repeat selects chlorine");
     hoverAtom=b;hotkey('b');check(doc.atom(b)->element==5,"another atom starts a new sequence");
-    resetElementCycle();hoverAtom=a;hotkey('o');hotkey('o');check(doc.atom(a)->element==76,"O repeats to Os");hotkey('o');check(doc.atom(a)->element==118,"O cycles through every matching element");hotkey('o');check(doc.atom(a)->element==8,"element sequence wraps around");
+    resetElementCycle();hoverAtom=a;hotkey('o');hotkey('o');check(doc.atom(a)->element==8&&doc.hydrogens(a)==0,"O repeats to bare oxygen");hotkey('o');check(doc.atom(a)->element==8&&doc.hydrogens(a)==1,"O restores automatic hydrogen");hotkey('o');check(doc.atom(a)->element==8,"repeated O keeps oxygen");
     check(doc.atoms.size()==2&&doc.bonds.size()==1&&doc.bond(bond)->a==a&&doc.bond(bond)->b==b,"typing elements preserves bonds and positions");
     for(const auto& saved:{fromNative(toNative(doc)),fromCdxml(toCdxml(doc))})check(saved.atom(a)->element==8&&saved.atom(b)->element==5,"typed elements survive native and CDXML round trips");
     doc=fromNative(before);history.clear();selection.clear();hoverAtom=hoverBond=0;tool=Select;resetElementCycle();
@@ -485,6 +485,66 @@ static void ringPlacementRegression(){
     check(doc.atoms.size()==3&&doc.bonds.size()==3,"triangle selection keeps existing fused bond placement");
     selectedRingTemplate=RingTemplate::Hexagon;tool=Select;doc={};selection.clear();history.clear();changed();
 }
+static void chemicalInputRegression(HWND hwnd){
+    BYTE savedKeys[256]{},keys[256]{};GetKeyboardState(savedKeys);SetKeyboardState(keys);
+    cancel();doc={};selection.clear();history.clear();hits.clear();zoom=2;origin={500,380};element=6;
+    int root=doc.addAtom({0,0});hoverAtom=root;hoverBond=0;tool=Single;dirty=false;
+    const auto carbon=toNative(doc);
+    for(char letter:{'t','T'}){
+        SendMessageW(hwnd,WM_CHAR,letter,0);
+        check(tool==Text&&toNative(doc)==carbon&&!history.undo(doc),"t and T select text without turning the pointed carbon into titanium");
+    }
+    mouseDown(screen({100,80}));check(inlineEdit!=nullptr,"t then click opens actual text entry");finishInline(false);
+    doc={};root=doc.addAtom({0,0});const int left=doc.addAtom({-30,0});doc.addBond(left,root);
+    hoverAtom=root;hoverBond=0;tool=Select;history.clear();resetElementCycle();
+    SendMessageW(hwnd,WM_CHAR,'o',0);check(doc.atom(root)->element==8&&doc.hydrogens(root)==1,"first O creates terminal OH");
+    const auto hydroxyl=toNative(doc);SendMessageW(hwnd,WM_CHAR,'O',0);
+    check(doc.atom(root)->element==8&&doc.hydrogens(root)==0,"second O retains oxygen and suppresses H");
+    check(fromNative(toNative(doc)).hydrogens(root)==0&&fromCdxml(toCdxml(doc)).hydrogens(root)==0,"shortcut O persists in native and CDXML files");
+    check(history.undo(doc)&&toNative(doc)==hydroxyl,"second O undoes to OH");
+    history.clear();SendMessageW(hwnd,WM_CHAR,'O',0);SendMessageW(hwnd,WM_CHAR,'o',0);
+    check(doc.atom(root)->element==8&&doc.hydrogens(root)==1,"continued O typing toggles oxygen notation");
+
+    for(bool replace:{false,true}){
+        doc={};root=doc.addAtom({0,0});const int parent=doc.addAtom({-30,0});doc.addBond(parent,root);
+        hoverAtom=root;hoverBond=0;history.clear();const auto original=toNative(doc);
+        SendMessageW(hwnd,WM_CHAR,replace?'A':'a',0);
+        check(doc.atoms.size()==(replace?7:8)&&doc.bonds.size()==(replace?7:8),"a adds a phenyl connector and Shift+A reuses the existing carbon");
+        check(doc.atom(root)->p.length()<1e-8&&doc.component(root).size()==doc.atoms.size(),"both benzene shortcuts preserve the anchor and connectivity");
+        check(history.undo(doc)&&toNative(doc)==original&&!history.undo(doc),"either benzene attachment is one reversible edit");
+        if(replace){tool=Benzene;keys[VK_SHIFT]=0x80;SetKeyboardState(keys);mouseDown(screen({0,0}));keys[VK_SHIFT]=0;SetKeyboardState(keys);
+            check(doc.atoms.size()==7&&doc.bonds.size()==7,"benzene Shift+click reuses the carbon like Shift+A");
+            check(history.undo(doc)&&toNative(doc)==original,"benzene Shift+click supports undo");}
+    }
+    doc={};root=doc.addAtom({0,0},8);hoverAtom=root;history.clear();const auto oxygen=toNative(doc);hotkey('A');
+    check(toNative(doc)==oxygen&&!history.undo(doc),"carbon replacement preserves non-carbon atoms");
+
+    for(double scale:{.5,1.,2.,4.})for(double side:{-1.,1.}){
+        zoom=scale;doc={};root=doc.addAtom({0,0});const int neighbor=doc.addAtom({-30,0});doc.addBond(neighbor,root);
+        tool=Single;history.clear();selection.clear();hoverAtom=root;hoverBond=0;changed();
+        const auto before=toNative(doc);const auto point=screen({0,0})+Vec{6,side*7};
+        const auto preview=clickBondEndpoint(root,point);
+        check(preview.x>0&&preview.y*side>0,"cursor chooses upper-right or lower-right at every zoom");
+        mouseDown(point);check(drawing,"directional click starts a bond gesture");
+        check((endpoint(point)-preview).length()<1e-8,"gesture preview matches the pre-click direction");mouseUp(point);
+        check(doc.atoms.size()==3&&(doc.atoms.back().p-preview).length()<1e-8,"directional click commits exactly the shown endpoint");
+        check(history.undo(doc)&&toNative(doc)==before&&!history.undo(doc),"directional click is one undoable bond");
+        mouseDown(screen({0,0}));mouse=screen({20,side*25});const auto dragged=endpoint(mouse);mouseUp(mouse);
+        check((doc.atoms.back().p-dragged).length()<1e-8&&doc.atoms.back().p.y*side>0,"drag preview and committed bond share the chosen direction");
+    }
+    zoom=2;doc={};tool=Benzene;hoverAtom=hoverBond=0;history.clear();selection.clear();changed();
+    const Vec at{80,30};mouseDown(screen(at));Document old;old.ring(at,6,true);
+    for(size_t i=0;i<6;++i){const auto v=old.atoms[i].p-at;check((doc.atoms[i].p-at-Vec{-v.y,v.x}).length()<1e-8,"new benzene defaults to the ninety-degree orientation");}
+    const auto rotated=toNative(doc);check((fromNative(rotated).atoms[0].p-doc.atoms[0].p).length()<.001,"ring orientation survives save and reopen");
+    check(history.undo(doc)&&doc.atoms.empty(),"new default ring placement undoes in one step");
+    keys[VK_SHIFT]=0x80;SetKeyboardState(keys);mouseDown(screen(at));keys[VK_SHIFT]=0;SetKeyboardState(keys);
+    for(size_t i=0;i<6;++i)check((doc.atoms[i].p-old.atoms[i].p).length()<1e-8,"Shift+click keeps the alternate benzene orientation accessible");
+    tool=Single;doc={};root=doc.addAtom({0,0});doc.addBond(doc.addAtom({-30,0}),root);hoverAtom=root;hoverBond=0;mouse=screen({0,0})+Vec{6,7};changed();
+    Bitmap capture(ww,wh,PixelFormat32bppARGB);Graphics graphics(&capture);HDC dc=graphics.GetHDC();paint(dc);graphics.ReleaseHDC(dc);
+    const CLSID png={0x557cf406,0x1a04,0x11d3,{0x9a,0x73,0x00,0x00,0xf8,0x1e,0xf3,0x2e}};
+    check(capture.Save(L"chemical-input-preview.png",&png,nullptr)==Ok,"capture actual directional bond overlay");
+    SetKeyboardState(savedKeys);doc={};selection.clear();history.clear();hoverAtom=hoverBond=0;tool=Select;changed();
+}
 int main(int argc,char** argv){
     OleInitialize(nullptr);GdiplusStartupInput startup;ULONG_PTR token;GdiplusStartup(&token,&startup,nullptr);
     try{
@@ -508,6 +568,7 @@ int main(int argc,char** argv){
         }
 
         BYTE initialKeys[256]{};check(SetKeyboardState(initialKeys)!=FALSE,"initialize the isolated pointer test keyboard state");
+        chemicalInputRegression(hwnd);
         toolMenuReadabilityRegression(hwnd);
         sevenUxRegression(hwnd);
         doc={};int a=doc.addAtom({50,50}),b=doc.addAtom({80,50});doc.addBond(a,b);history.clear();dirty=false;selection={a};zoom=2;origin={300,200};tool=Select;
