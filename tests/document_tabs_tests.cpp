@@ -1957,7 +1957,7 @@ int main(int argc,char** argv){
             auto count=documents.size();press('N',true,true,false);check(documents.size()==count,"unsupported Ctrl+Shift+N never opens an unrelated new document");
             hoverAtom=hoverBond=0;hotkey('G');check(tool==Orbital,"Shift+G selects orbital tool");
             doc=Document{};int root=doc.addAtom({0,0});hoverAtom=root;resetElementCycle();hotkey('a');
-            check(doc.atom(root)->element==13&&doc.atoms.size()==1&&doc.bonds.empty(),"A on an atom selects aluminum as the first matching element");
+            check(doc.atom(root)->element==6&&doc.atoms.size()==7&&doc.bonds.size()==7,"a on an atom attaches phenyl before element cycling");
             doc=Document{};root=doc.addAtom({0,0});hoverAtom=root;tool=Benzene;mouseDown(screen(doc.atom(root)->p));
             check(doc.atoms.size()==7&&doc.bonds.size()==7,"benzene tool sprouts phenyl with an exocyclic connector");
             check(std::abs((doc.atoms[1].p-doc.atoms[0].p).length()-25.5)<1e-8,"phenyl hotkey uses compact connector length");

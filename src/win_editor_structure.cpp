@@ -29,6 +29,26 @@ void attachPhenyl(int id){
     Vec at=bondEndpoint(doc,id,from,BondKind::Single,6);if(element==6){auto v=at-from;at=from+v*(doc.style.bondLength*benzeneConnectorScale/v.length());}
     int attached=doc.addAtom(at);doc.addBond(id,attached);doc.attachRing(attached,0,6,true);
 }
+bool replaceCarbonWithBenzene(int id){
+    const auto* atom=doc.atom(id);
+    if(!atom||doc.isLocked(id)||atom->element!=6||!atom->label.empty())return false;
+    int neighbors=0;
+    for(const auto& bond:doc.bonds)if(bond.a==id||bond.b==id){
+        if(bond.kind!=BondKind::Single)return false;
+        ++neighbors;
+    }
+    if(neighbors>1)return false;
+    history.checkpoint(doc);doc.attachRing(id,0,6,true);changed();return true;
+}
+void placeBenzene(Vec center,bool alternateOrientation){
+    const auto first=doc.atoms.size();
+    doc.ring(center,6,true);
+    // Rotate only the new ring; saved documents and attached rings keep their geometry.
+    if(!alternateOrientation)for(size_t i=first;i<doc.atoms.size();++i){
+        const auto offset=doc.atoms[i].p-center;
+        doc.atoms[i].p=center+Vec{-offset.y,offset.x};
+    }
+}
 
 void editMullikenSpin(){
     if(selection.empty()||activeStructureTarget())

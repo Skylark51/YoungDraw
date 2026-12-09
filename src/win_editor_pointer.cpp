@@ -199,7 +199,13 @@ static void dropEnergy(Vec p){
 
 BondKind kind(){return tool==Double?BondKind::Double:tool==Triple?BondKind::Triple:tool==Wedge?BondKind::Wedge:tool==Hash?BondKind::Hash:tool==Delocalized?(partialTripleBond?BondKind::PartialTriple:BondKind::Aromatic):tool==DottedBond?BondKind::Dot:BondKind::Single;}
 Vec sproutPoint(int id){return bondEndpoint(doc,id,doc.atom(id)->p,kind());}
-Vec endpoint(Vec p){Vec a=startAtom?doc.atom(startAtom)->p:world(down);int target=atomHit(world(p),8);if(target&&target!=startAtom)return doc.atom(target)->p;if((p-down).length()<5)return startAtom?bondEndpoint(doc,startAtom,doc.atom(startAtom)->p,kind(),element):a+Vec{std::cos(-pi/6),std::sin(-pi/6)}*defaultBondLength(doc,0,kind(),element);if(startAtom&&!(GetKeyState(VK_MENU)&0x8000))return bondEndpoint(doc,startAtom,world(p),kind(),element);return snapped(a,world(p),defaultBondLength(doc,startAtom,kind(),element),(GetKeyState(VK_MENU)&0x8000)!=0);}
+Vec clickBondEndpoint(int id,Vec pointer){
+    const auto at=doc.atom(id)->p;
+    // A small dead zone preserves automatic placement for exact-center clicks.
+    const auto desired=(pointer-screen(at)).length()>2?world(pointer):at;
+    return bondEndpoint(doc,id,desired,kind(),element);
+}
+Vec endpoint(Vec p){Vec a=startAtom?doc.atom(startAtom)->p:world(down);int target=atomHit(world(p),8);if(target&&target!=startAtom)return doc.atom(target)->p;if((p-down).length()<5)return startAtom?clickBondEndpoint(startAtom,down):a+Vec{std::cos(-pi/6),std::sin(-pi/6)}*defaultBondLength(doc,0,kind(),element);if(startAtom&&!(GetKeyState(VK_MENU)&0x8000))return bondEndpoint(doc,startAtom,world(p),kind(),element);return snapped(a,world(p),defaultBondLength(doc,startAtom,kind(),element),(GetKeyState(VK_MENU)&0x8000)!=0);}
 int objectAt(Vec p){auto sc=scene();for(auto it=doc.objects.rbegin();it!=doc.objects.rend();++it){if(doc.isLocked(it->id))continue;auto box=sc.objectBounds.find(it->id);if(box==sc.objectBounds.end())continue;auto b=box->second;double t=5/zoom;if(p.x<b.x-t||p.x>b.x+b.w+t||p.y<b.y-t||p.y>b.y+b.h+t)continue;if(hitObject(sc,it->id,p,t))return it->id;}
  for(auto& r:doc.reactions){auto b=sc.objectBounds[r.id];if(p.x>=b.x-5&&p.x<=b.x+b.w+5&&p.y>=b.y-5&&p.y<=b.y+b.h+5)return r.id;}for(auto& plot:doc.plots){if(doc.isLocked(plot.id))continue;auto b=sc.objectBounds[plot.id];if(p.x>=b.x-5&&p.x<=b.x+b.w+5&&p.y>=b.y-5&&p.y<=b.y+b.h+5)return plot.id;}return 0;}
 int drawingItemAt(Vec p){
@@ -394,10 +400,16 @@ void mouseDown(Vec p){hideTooltip();for(auto& h:hits)if((h.id==150||h.id==156)&&
  if(tool==Ring5||tool==Ring6||tool==Benzene){
      if(tool==Ring6&&selectedRingTemplate==RingTemplate::Chair){insert(chairTemplate(),w);return;}
      const int sides=tool==Ring5?5:tool==Ring6?selectedRingSides():6;
+     const bool shift=(GetKeyState(VK_SHIFT)&0x8000)!=0;
+     if(isBenzeneTool()&&aid&&shift){
+         if(!replaceCarbonWithBenzene(aid))status=L"고리로 바꿀 말단 C에 Shift+클릭하세요. a: aryl 추가";
+         return;
+     }
      history.checkpoint(doc);
      if(isBenzeneTool()&&aid)attachPhenyl(aid);
      else if(aid||bid)doc.attachRing(aid,aid?0:bid,sides,isBenzeneTool());
-     else doc.ring(w,sides,isBenzeneTool());
+     else if(isBenzeneTool())placeBenzene(w,shift);
+     else doc.ring(w,sides);
      changed();return;
  }
  if(tool==Arrow||tool==Curve||tool==Fishhook||tool==Straight||tool==Resonance||tool==Interaction||tool==Orbital){drawing=true;startAtom=aid;startBond=aid?0:bid;SetCapture(win);return;}

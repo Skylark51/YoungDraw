@@ -5,6 +5,8 @@
 namespace yd::editor {
 void applyAtomElement(int id,int element);
 void attachPhenyl(int id);
+bool replaceCarbonWithBenzene(int id);
+void placeBenzene(Vec center,bool alternateOrientation=false);
 
 std::optional<Document> runStructureEditor(const Document& fragment,HWND owner);
 extern std::function<std::optional<Document>(const Document&)> structureEditor;

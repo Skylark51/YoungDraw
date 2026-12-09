@@ -63,20 +63,23 @@ bool cycleHoveredElement(char key){
     if(!atom||letter<'A'||letter>'Z'){resetElementCycle();return false;}
     if(doc.isLocked(atom->id)){resetElementCycle();return true;}
     std::vector<int> candidates;
-    for(int z=1;z<=118;++z)if(symbol(z).front()==letter)candidates.push_back(z);
+    for(int z=1;z<=118;++z)if(symbol(z).front()==letter&&(letter!='O'||z==8))candidates.push_back(z);
     if(candidates.empty()){resetElementCycle();return false;}
     // One-letter symbols come first. B then Br follows the requested typing sequence.
     std::stable_sort(candidates.begin(),candidates.end(),[](int a,int b){return symbol(a).size()<symbol(b).size();});
     if(letter=='B'){auto br=std::find(candidates.begin(),candidates.end(),35);std::rotate(candidates.begin()+1,br,br+1);}
     size_t index=0;
-    if(elementCycle.atom==atom->id&&elementCycle.letter==letter&&elementCycle.element==atom->element&&elementCycle.tab==int(activeDocument)&&atom->label.empty()){
+    const bool repeated=elementCycle.atom==atom->id&&elementCycle.letter==letter&&elementCycle.element==atom->element&&elementCycle.tab==int(activeDocument)&&atom->label.empty();
+    if(repeated){
         auto current=std::find(candidates.begin(),candidates.end(),atom->element);
         if(current!=candidates.end())index=(size_t(current-candidates.begin())+1)%candidates.size();
     }
     const int id=atom->id,next=candidates[index];
-    if(atom->element!=next||!atom->label.empty()||atom->isotope){history.checkpoint(doc);setAtomElement(doc,id,next);atom=doc.atom(id);atom->label.clear();atom->labelRuns.clear();atom->explicitH=-1;selection={id};changed();}
+    const int explicitH=letter=='O'&&repeated&&doc.hydrogens(id)==1?0:-1;
+    if(atom->element!=next||!atom->label.empty()||atom->isotope||
+       (letter=='O'&&atom->explicitH!=explicitH)){history.checkpoint(doc);setAtomElement(doc,id,next);atom=doc.atom(id);atom->label.clear();atom->labelRuns.clear();atom->explicitH=explicitH;selection={id};changed();}
     elementCycle={id,next,int(activeDocument),letter};
-    status=ui::wide(symbol(next))+L" · 같은 알파벳을 다시 누르면 다음 원소";redraw();return true;
+    status=letter=='O'?L"O · 다시 누르면 OH / O 전환":ui::wide(symbol(next))+L" · 같은 알파벳을 다시 누르면 다음 원소";redraw();return true;
 }
 }
 void resetElementCycle(){elementCycle={};}
@@ -84,6 +87,22 @@ void resetElementCycle(){elementCycle={};}
 void hotkey(char c){
     if(stageCopyOwner)return;
  if(snapPlot)return;
+ // Frequent drawing commands take priority over element cycling on atoms.
+ if(c=='t'||c=='T'){resetElementCycle();cancel();tool=Text;status=L"텍스트 · 클릭: 입력 위치 지정";redraw();return;}
+ if(c=='a'||c=='A'){
+    resetElementCycle();
+    if(auto* atom=doc.atom(hoverAtom)){
+        if(doc.isLocked(atom->id))return;
+        if(c=='A'){
+            if(!replaceCarbonWithBenzene(atom->id)){status=L"고리로 바꿀 말단 C에 Shift+A를 누르세요. a: aryl 추가";redraw();return;}
+        }else {history.checkpoint(doc);attachPhenyl(atom->id);changed();}
+    }else if(doc.bond(hoverBond)){
+        if(doc.isLocked(hoverBond))return;
+        history.checkpoint(doc);doc.attachRing(0,hoverBond,6,true);changed();
+    }else tool=Benzene;
+    status=L"벤젠 · a: aryl 추가 · Shift+A: 현재 C를 고리에 포함 · 빈 곳 Shift+클릭: 90° 회전";
+    redraw();return;
+ }
  if(c=='j'||c=='J'){resetElementCycle();toggleStereoBondTool();return;}
  if(cycleHoveredElement(c))return;
  if(!mechanismConnectionDrag&&(c=='+'||c=='='||c=='-'||c=='_')&&adjustSelectedPlotWeight(c=='+'||c=='='))return;

@@ -21,7 +21,7 @@ void rule(Graphics& g,float x,float y,float z,float w,Color c){Pen p(c,1);g.Draw
 void icon(Graphics& g,int id,RectF box,Color color){
     auto st=g.Save();float unit=std::min(box.Width,box.Height)/48;g.TranslateTransform(box.X+box.Width/2,box.Y+box.Height/2);g.ScaleTransform(unit,unit);Pen pen(color,1.9f);pen.SetStartCap(LineCapRound);pen.SetEndCap(LineCapRound);SolidBrush brush(color);
     auto line=[&](float x,float y,float a,float b){g.DrawLine(&pen,x,y,a,b);};
-    auto ring=[&](int n,bool benzene){std::vector<PointF> p;for(int i=0;i<n;i++){double a=-pi/2+pi/n+2*pi*i/n;p.push_back({float(17*std::cos(a)),float(17*std::sin(a))});}g.DrawPolygon(&pen,p.data(),n);if(benzene)for(int i=0;i<6;i+=2)line(p[i].X*.72f,p[i].Y*.72f,p[(i+1)%6].X*.72f,p[(i+1)%6].Y*.72f);};
+    auto ring=[&](int n,bool benzene){std::vector<PointF> p;for(int i=0;i<n;i++){double a=-pi/2+pi/n+(benzene?pi/2:0)+2*pi*i/n;p.push_back({float(17*std::cos(a)),float(17*std::sin(a))});}g.DrawPolygon(&pen,p.data(),n);if(benzene)for(int i=0;i<6;i+=2)line(p[i].X*.72f,p[i].Y*.72f,p[(i+1)%6].X*.72f,p[(i+1)%6].Y*.72f);};
     auto arrow=[&](){line(-20,0,19,0);line(19,0,12,-5);line(19,0,12,5);};
     switch(id){
     case 100:g.DrawRectangle(&pen,-15.f,-20.f,30.f,40.f);line(3,-20,15,-8);line(3,-20,3,-8);line(3,-8,15,-8);break;
@@ -217,7 +217,7 @@ void icon(Graphics& g,int id,RectF box,Color color){
     default:arrow();break;
     }g.Restore(st);
 }
-const std::vector<std::wstring> toolNames={L"선택·이동 [Esc / Space]",L"결합 · 1 / 2 / 3 [x]",L"이중 결합",L"삼중 결합",L"쐐기·대시 [J] · 반복하여 전환",L"대시 결합 [J] · 반복하여 전환",L"5각 고리",L"6각 고리",L"벤젠 [a]",L"지우개 · 드래그: 범위 삭제",L"반응 화살표 [e]",L"전자쌍 이동 화살표",L"단전자 이동 화살표",L"텍스트 [t] · 클릭하여 입력",L"이미지 삽입",L"직선 [l]",L"공명 화살표 ↔ [r]",L"공명 결합 (실선+파선)",L"오비탈 · 드래그: 방향·크기",L"상호작용 점선",L"점선 단일 결합",L"직접 회전 · 드래그"};
+const std::vector<std::wstring> toolNames={L"선택·이동 [Esc / Space]",L"결합 · 1 / 2 / 3 [x] · 원자 주변 커서로 방향 선택",L"이중 결합",L"삼중 결합",L"쐐기·대시 [J] · 반복하여 전환",L"대시 결합 [J] · 반복하여 전환",L"5각 고리",L"6각 고리",L"벤젠 [a] · 클릭: aryl 추가 · Shift+클릭: C를 고리에 포함",L"지우개 · 드래그: 범위 삭제",L"반응 화살표 [e]",L"전자쌍 이동 화살표",L"단전자 이동 화살표",L"텍스트 [t] · 클릭하여 입력",L"이미지 삽입",L"직선 [l]",L"공명 화살표 ↔ [r]",L"공명 결합 (실선+파선)",L"오비탈 · 드래그: 방향·크기",L"상호작용 점선",L"점선 단일 결합",L"직접 회전 · 드래그"};
 void toolButton(Graphics& g,int id,RectF r,bool active){
     hits.push_back({id,r});bool hovered=r.Contains(float(mouse.x),float(mouse.y));appearance::rounded(g,r,7,active?accent:hovered?appearance::palette().hover:appearance::palette().raised);
     std::wstring key=id==204?L"j":id==200?L"Esc / Space":id==201?L"1  2  3":id==207?L"고리 ▾":id==208?L"a":id==210?L"e ▾":id==213?L"t":id==214?L"이미지 삽입":id==215?L"l":id==216?L"r":id==217?L"공명 ▾":id==218?L"오비탈 ▾":id==219?L"오비탈 옵션":id==dottedBondCommand?L"점선 ▾":id==interactionToolCommand?L"점선":L"";
