@@ -167,8 +167,6 @@ void drawLayerPanel(Graphics& g,float x,int width){
     button(g,179,L"이미지만 편집",{x+12,470,float(width-24),32},doc.graphsLocked&&doc.mechanismsLocked&&!doc.imagesLocked);
     button(g,180,L"그래프만 편집",{x+12,510,float(width-24),32},doc.imagesLocked&&doc.mechanismsLocked&&!doc.graphsLocked);
     button(g,181,L"모두 잠금 해제",{x+12,550,float(width-24),32});
-    text(g,L"표시·잠금 상태는 문서에 저장됩니다.",x+16,606,11,colors.muted);
-    text(g,L"Ctrl+Z: 표시·잠금 변경 되돌리기",x+16,628,11,colors.muted);
 }
 
 bool layerPanelCommand(int id){

@@ -377,21 +377,22 @@ void paint(HDC dc,bool reuseScene){std::vector<ui::HelpRegion> regionHelp;const 
         const bool hovered=box.Contains(float(mouse.x),float(mouse.y));
         const auto fg=active?palette.onAccent:palette.text;
         appearance::rounded(g,box,7,active?palette.accent:hovered?palette.hover:palette.raised);
-        const float iconSize=box.Height>=76?32.f:22.f;
-        icon(g,id,{box.X+(box.Width-iconSize)*.5f,box.Y+(box.Height>=76?14:4),iconSize,iconSize},fg);
-        ui::drawLabel(g,label,{box.X+2,box.GetBottom()-20,box.Width-4,18},
-                      box.Width>100?13.f:10.f,fg,active,true);
+        constexpr float iconSize=34;
+        icon(g,id,{box.X+(box.Width-iconSize)*.5f,box.Y+10,iconSize,iconSize},fg);
+        ui::drawLabel(g,label,{box.X+4,box.GetBottom()-26,box.Width-8,22},
+                      14.f,fg,active,true);
     };
-    constexpr float size=54,gap=6;
-    const int columns=std::max(1,int((right-24+gap)/(size+gap)));
-    auto grid=[&](float y,std::initializer_list<std::pair<int,const wchar_t*>> tools){int i=0;for(auto item:tools){tile(item.first,item.second,{rx+12+(i%columns)*(size+gap),y+(i/columns)*(size+gap),size,size},item.first==mechanismManagerCommand||item.first==plotManagerCommand||(item.first==182&&sidebarPage==0)||(item.first==183&&sidebarPage==1));++i;}return y+((i+columns-1)/columns)*(size+gap);};
-    float y=grid(124,{{110,L"정리"},{112,L"보관"},{182,L"메커니즘"},{183,L"그래프"}})+4;
+    constexpr float height=78,gap=6;
+    constexpr int columns=2;
+    const float width=float(right-24-gap)/columns;
+    auto grid=[&](float y,std::initializer_list<std::pair<int,const wchar_t*>> tools){int i=0;for(auto item:tools){tile(item.first,item.second,{rx+12+(i%columns)*(width+gap),y+(i/columns)*(height+gap),width,height},item.first==mechanismManagerCommand||item.first==plotManagerCommand||(item.first==182&&sidebarPage==0)||(item.first==183&&sidebarPage==1));++i;}return y+((i+columns-1)/columns)*(height+gap);};
+    float y=grid(124,{{110,L"정리"},{112,L"보관"}});
+    y=grid(y,{{182,L"메커니즘"},{183,L"그래프"}})+4;
     if(sidebarPage==1){
         y=grid(y,{{plotManagerCommand,L"관리"},{130,L"새 작성"}});
         text(g,L"그래프를 선택 → 관리",rx+12,y+12,11,muted);
     }else{
         y=grid(y,{{mechanismManagerCommand,L"관리"},{includeMechanismCommand,L"편입"},{120,L"새 작성"},{recognizeMechanismCommand,L"인식"}});
-        text(g,L"선택 → 편입 → 배치 미리보기",rx+12,y+12,11,muted);
     }
 
  }
