@@ -78,7 +78,7 @@ void icon(Graphics& g,int id,RectF box,Color color){
         const float upper=head==6?12.f:21.f,lower=head==5?12.f:21.f;
         line(-upper,-6,upper,-6);line(upper,-6,upper-7,-12);
         line(lower,6,-lower,6);line(-lower,6,-lower+7,12);break;}
-    case 177:case 178:
+    case 177:case 178:case lockMechanismLayerCommand:
         g.DrawRectangle(&pen,-13.f,-2.f,26.f,22.f);g.DrawArc(&pen,-9.f,-20.f,18.f,24.f,180.f,180.f);line(0,5,0,12);break;
     case imageVisibilityCommand:case graphVisibilityCommand:
         g.DrawEllipse(&pen,-23.f,-12.f,46.f,24.f);g.FillEllipse(&brush,-5.f,-5.f,10.f,10.f);break;
@@ -249,7 +249,7 @@ std::wstring helpText(int id){
     }
     if(id>=irreversibleArrowCommand&&id<=partialTripleBondOptionCommand)return id<=lowerFavoredArrowCommand?L"반응 화살표 종류\n비가역 / 평형 / 위쪽 우세 / 아래쪽 우세. 평형은 위쪽 오른향·아래쪽 왼향의 분리된 반쪽 화살표입니다.":L"공명 결합 종류\n실선 + 파선 또는 실선 2개 + 파선의 부분 삼중 결합 표기를 선택합니다.";
     if(id==imageVisibilityCommand||id==graphVisibilityCommand)return L"레이어 표시 / 숨김\n다시 누르면 원래대로 표시합니다. 문서 저장과 Ctrl+Z를 지원합니다.";
-    if(id==selectImageLayerCommand||id==selectGraphLayerCommand)return L"레이어 항목 선택\n표시되고 잠금이 풀린 항목을 모두 선택합니다.";
+    if(id==selectImageLayerCommand||id==selectGraphLayerCommand||id==selectMechanismLayerCommand)return L"레이어 항목 선택\n표시되고 잠금이 풀린 항목을 모두 선택합니다.";
     if(id==mechanismManagerCommand)return L"메커니즘 관리\n선택한 메커니즘을 독립 편집 창에서 수정합니다. 구조·단계·연결·배치·설명을 미리 보고 적용하며 취소하면 원본이 유지됩니다.";
     if(id==includeMechanismCommand)return L"메커니즘에 편입하기\n선택한 분자·이미지들을 단계로 묶고 새 창에서 배치를 미리 봅니다. 화살표 없이도 순서대로 연결하며 선택하지 않은 구조는 유지합니다.";
     if(id==plotManagerCommand)return L"그래프 관리\n선택한 그래프를 별도 창에서 편집합니다. 데이터·축·글꼴·구조·반응 주석·물결을 아이콘 도구로 조절하고 미리보기를 확인합니다.";
@@ -288,7 +288,7 @@ std::wstring helpText(int id){
     if(id==155)return L"원자 색상표\n원자를 선택한 뒤 색상표에서 색을 고르면 선택한 원자의 색을 바꿉니다. 여러 원자를 한 번에 변경할 수 있습니다. Ctrl+Z: 되돌리기.";
     if(id==218)return L"오비탈\n클릭: 그리기 · 길게 누르기 또는 우클릭: 종류·색상";
     if(id==207)return std::wstring(ringTemplateName())+L"\n클릭: 선택한 고리 배치 도구 · 길게 누르기 또는 우클릭: 고리 종류 선택 · 캔버스 클릭: 배치";
-    if(id==219)return L"오비탈 설정\ns·p·d·혼성 로브 / 흑백 위상·윤곽선·청색/적색 위상을 선택합니다.";if(id==182||id==183)return L"작업별 도구\n메커니즘과 그래프의 추가·편집·배치·예제를 각각 한곳에서 찾습니다.";if(id==175)return L"작업 도구 표시\n레이어 잠금 대신 메커니즘·그래프·구조 작업 도구를 표시합니다.";if(id==176)return L"레이어 관리 표시\n이미지·그래프 레이어의 잠금과 편집 대상을 관리합니다.";if(id>=177&&id<=181)return L"이미지·그래프 레이어\n레이어를 잠그면 그림은 유지하면서 클릭·텍스트 편집·드래그·삭제를 막습니다. 이미지만 편집 / 그래프만 편집으로 빠르게 전환하세요. 잠금 상태는 문서에 저장되며 Ctrl+Z로 되돌릴 수 있습니다.";
+    if(id==lockMechanismLayerCommand)return L"메커니즘 잠금 / 해제\n단계 구조·화살표·이름·에너지를 선택·이동·편집·삭제에서 보호합니다. 문서 저장과 Ctrl+Z를 지원합니다.";if(id==219)return L"오비탈 설정\ns·p·d·혼성 로브 / 흑백 위상·윤곽선·청색/적색 위상을 선택합니다.";if(id==182||id==183)return L"작업별 도구\n메커니즘과 그래프의 추가·편집·배치·예제를 각각 한곳에서 찾습니다.";if(id==175)return L"작업 도구 표시\n레이어 잠금 대신 메커니즘·그래프·구조 작업 도구를 표시합니다.";if(id==176)return L"레이어 관리 표시\n이미지·그래프·메커니즘 레이어의 잠금과 편집 대상을 관리합니다.";if(id>=177&&id<=181)return L"이미지·그래프 레이어\n레이어를 잠그면 그림은 유지하면서 클릭·텍스트 편집·드래그·삭제를 막습니다. 이미지만 편집 / 그래프만 편집으로 빠르게 전환하세요. 잠금 상태는 문서에 저장되며 Ctrl+Z로 되돌릴 수 있습니다.";
     if(id==ligandSpatialCommand)return L"입체 변환·회전\nBQCN·MeSiP₂ 골격을 기준으로 입체 좌표를 적용합니다. 깊이에 따라 뒤쪽 결합을 회색으로 표시합니다.";
     if(id==165)return L"구조 크기 조정\n선택한 구조의 배율이나 결합 길이를 입력해 크기를 조정합니다. 독립 편집 중인 구조에만 적용됩니다.";
     if(id==162)return L"반시계 방향 90° 회전\n선택한 구조를 왼쪽으로 90° 회전합니다. Ctrl+Z: 되돌리기.";

@@ -1,12 +1,14 @@
 #include "win_button_help.h"
 #include "win_mechanism_editor.h"
 #include "win_editor_state.h"
+#include "win_editor_files.h"
 #include "mechanism_data.h"
 #include "cdxml.h"
 #include "win_theme.h"
 #include <commctrl.h>
 #include <windowsx.h>
 #include <iostream>
+#include <fstream>
 #include <stdexcept>
 using namespace yd;using namespace yd::editor;
 namespace {
@@ -195,12 +197,87 @@ void CALLBACK drive(HWND owner,UINT,UINT_PTR timer,DWORD){
 }
 std::optional<Document> run(HWND owner,const Document& source,const MechanismEditorCallbacks& callbacks={}){tick=0;SetTimer(owner,1,20,drive);std::cerr<<"Entering mechanism run "<<phase<<"\n";auto result=mechanismEditor(owner,source,source.reactions[0].id,&source,callbacks);std::cerr<<"Finished mechanism run "<<phase<<"\n";check(failure.empty(),failure.c_str());return result;}
 }
-int main(){
+namespace {
+// Exercise the real process, startup ownership and all three closing paths.
+// Files stay directly in CTest's existing working directory.
+void structureFocusChecks(HWND root,const fs::path& executable){
+    const auto input=fs::absolute(L"structure-focus-input.ydraw");
+    const auto output=fs::absolute(L"structure-focus-result.ydraw");
+    check(!fs::exists(input)&&!fs::exists(output),"focus test fixtures must not replace existing files");
+    struct Files {fs::path input,output;~Files(){std::error_code ec;fs::remove(input,ec);fs::remove(output,ec);}} files{input,output};
+    Document fragment;fragment.addAtom({0,0},8);
+    {std::ofstream file(input,std::ios::binary);file<<toNative(fragment);check(bool(file),"write focus fixture");}
+    HWND manager=CreateWindowExW(0,L"STATIC",L"Mechanism structure owner",WS_OVERLAPPEDWINDOW,
+        50,50,850,650,root,nullptr,GetModuleHandleW(nullptr),nullptr);
+    check(manager!=nullptr,"create nested mechanism owner");
+    for(bool nested:{false,true})for(int show:{SW_SHOWNORMAL,SW_SHOWMAXIMIZED})for(int action:{186,187,0}){
+        HWND owner=nested?manager:root;
+        ShowWindow(root,show);ShowWindow(manager,nested?show:SW_HIDE);SetForegroundWindow(owner);
+        const bool foregroundAvailable=GetForegroundWindow()!=nullptr;
+        if(nested)EnableWindow(root,FALSE);
+        RECT before{};GetWindowRect(owner,&before);const bool maximized=IsZoomed(owner)!=FALSE;
+        EnableWindow(owner,FALSE);
+        std::wstring command=L"\""+executable.wstring()+L"\" --edit-structure \""+input.wstring()+
+            L"\" \""+output.wstring()+L"\" --owner "+std::to_wstring(reinterpret_cast<UINT_PTR>(owner));
+        STARTUPINFOW startup{sizeof(startup)};PROCESS_INFORMATION process{};
+        check(CreateProcessW(executable.c_str(),command.data(),nullptr,nullptr,FALSE,0,nullptr,nullptr,&startup,&process)!=FALSE,"start real structure editor");
+        CloseHandle(process.hThread);
+        HWND editor=nullptr;bool closed=false,owned=false,modal=false;const auto deadline=GetTickCount64()+12000;
+        while(WaitForSingleObject(process.hProcess,0)==WAIT_TIMEOUT&&GetTickCount64()<deadline){
+            if(!closed){
+                HWND candidate=nullptr;
+                while((candidate=FindWindowExW(nullptr,candidate,L"YoungDrawWindow",nullptr))){
+                    DWORD pid=0;GetWindowThreadProcessId(candidate,&pid);
+                    if(pid==process.dwProcessId&&IsWindowVisible(candidate)){editor=candidate;break;}
+                }
+                if(editor){
+                    owned=GetWindow(editor,GW_OWNER)==owner;modal=!IsWindowEnabled(owner);
+                    SetForegroundWindow(editor);
+                    if(action)PostMessageW(editor,WM_COMMAND,action,0);else PostMessageW(editor,WM_CLOSE,0,0);
+                    closed=true;
+                }
+            }
+            MSG message{};while(PeekMessageW(&message,nullptr,0,0,PM_REMOVE)){
+                TranslateMessage(&message);DispatchMessageW(&message);
+            }
+            MsgWaitForMultipleObjects(1,&process.hProcess,FALSE,20,QS_ALLINPUT);
+        }
+        // On failure, close only this test's child, never a user application.
+        if(WaitForSingleObject(process.hProcess,0)==WAIT_TIMEOUT){
+            if(editor)PostMessageW(editor,WM_COMMAND,187,0);
+            CloseHandle(process.hProcess);throw std::runtime_error("structure editor focus test timed out");
+        }
+        DWORD code=1;GetExitCodeProcess(process.hProcess,&code);CloseHandle(process.hProcess);
+        check(closed&&owned&&modal,"real structure editor keeps its disabled owner throughout the modal edit");
+        check(code==0,"real structure editor exits successfully");
+        check(IsWindowEnabled(owner)&&IsWindowVisible(owner)&&!IsIconic(owner),"apply cancel and close keep the owner visible and enabled");
+        // A non-input desktop can have no global foreground window. Its own
+        // thread's active owner still verifies activation without switching desktops.
+        check(GetActiveWindow()==owner,"closing structure editor retains its active owner");
+        if(foregroundAvailable)check(GetForegroundWindow()==owner,"closing structure editor returns the foreground directly to its owner");
+        RECT after{};GetWindowRect(owner,&after);
+        check(EqualRect(&before,&after)&&(IsZoomed(owner)!=FALSE)==maximized,"closing preserves owner bounds and maximized state");
+        if(nested)check(!IsWindowEnabled(root)&&!IsIconic(root),"nested close preserves the disabled main window");
+        check(fs::exists(output)==(action==186),"only Apply writes the structure result");
+        if(action==186){check(toNative(fromNative(readFile(output.wstring())))==toNative(fragment),"Apply preserves structure data");fs::remove(output);}
+        EnableWindow(root,TRUE);
+    }
+    DestroyWindow(manager);ShowWindow(root,SW_HIDE);
+    std::cout<<"PASS: 12 real structure editor Apply/Cancel/Close cycles preserve activation, normal/maximized bounds, nested modality and structure data\n";
+}
+}
+int main(int argc,char** argv){
     ULONG_PTR token=0;GdiplusStartupInput start;GdiplusStartup(&token,&start,nullptr);OleInitialize(nullptr);
     INITCOMMONCONTROLSEX common{sizeof(common),ICC_BAR_CLASSES};InitCommonControlsEx(&common);
     HWND owner=CreateWindowExW(0,L"STATIC",L"Mechanism editor regression",WS_OVERLAPPEDWINDOW,0,0,900,750,nullptr,nullptr,GetModuleHandleW(nullptr),nullptr);
     int result=0;
     try{
+        wchar_t module[32768]{};GetModuleFileNameW(nullptr,module,32768);
+        const auto executable=argc==3?fs::path(argv[2]):fs::path(module).parent_path()/L"YoungDraw.exe";
+        structureFocusChecks(owner,executable);
+        if(argc>1&&std::string(argv[1])=="--structure-focus-only"){
+            DestroyWindow(owner);appearance::shutdown();GdiplusShutdown(token);OleUninitialize();return 0;
+        }
         auto source=mechanismDemo();auto before=toNative(source);auto applied=run(owner,source);
         check(applied.has_value(),"draft can be applied");auto& r=applied->reactions[0];
         check(r.slots.size()==4&&r.links.size()==3&&r.links.back().from==0,"branch targets first stage and keeps original connections");

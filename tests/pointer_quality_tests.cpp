@@ -7,6 +7,7 @@
 #include "win_theme.h"
 #include "cdxml.h"
 #include "plot_data.h"
+#include "mechanism_data.h"
 #include "win_editor_plot.h"
 #include "win_editor_text.h"
 #include "win_dialogs.h"
@@ -560,6 +561,46 @@ static void chemicalInputRegression(HWND hwnd){
     check(capture.Save(L"chemical-input-preview.png",&png,nullptr)==Ok,"capture actual directional bond overlay");
     SetKeyboardState(savedKeys);doc={};selection.clear();history.clear();hoverAtom=hoverBond=0;tool=Select;changed();
 }
+static void mechanismLayerRegression(HWND hwnd){
+    doc=mechanismDemo();history.clear();selection.clear();tool=Select;zoom=2;origin={250,250};guides=true;
+    const int owner=doc.reactions.front().id;
+    const int member=doc.reactions.front().slots.front().members.front();
+    check(doc.atom(member)!=nullptr,"mechanism fixture starts with an atom");
+    const auto position=doc.atom(member)->p;
+    const auto slot=reactionSlot(doc.reactions.front(),0);
+    const int tsAtom=doc.addAtom(slot+Vec{120,-140},8);
+    makeMechanismGraph(doc.reactions.front());
+    doc.reactions.front().links.front().members={tsAtom};
+    const int freeAtom=doc.addAtom({-100,-100},7);
+    selection={owner,member,freeAtom};targetContainer=owner;
+    SendMessageW(hwnd,WM_COMMAND,lockMechanismLayerCommand,0);
+    check(doc.mechanismsLocked&&doc.isLocked(owner)&&doc.isLocked(member),"layer lock protects mechanism and contained atoms");
+    check(doc.isLocked(tsAtom),"layer lock protects transition-state structures in connections");
+    for(const auto& edge:doc.bonds)check(doc.isLocked(edge.id),"mechanism bonds are protected");
+    check(selection==std::vector<int>{freeAtom}&&!targetContainer,"locking prunes mechanism selection and insertion target");
+    check(!doc.isLocked(freeAtom)&&atomHit(position)==0&&!pickSlot(slot)&&objectAt(slot)!=owner,"locked mechanisms do not intercept pointer or insertion targets");
+    BYTE oldKeys[256]{},keys[256]{};GetKeyboardState(oldKeys);keys[VK_CONTROL]=0x80;SetKeyboardState(keys);key('A');SetKeyboardState(oldKeys);
+    check(selection==std::vector<int>{freeAtom},"Ctrl+A excludes every locked mechanism member");
+    const auto locked=toNative(doc);check(fromNative(locked).mechanismsLocked&&fromCdxml(toCdxml(doc)).mechanismsLocked,"native and CDXML retain mechanism locks");
+    command(selectMechanismLayerCommand);check(selection.empty(),"locked mechanism row selects no items");
+    selection={owner,member};key(VK_DELETE);check(toNative(doc)==locked,"delete preserves locked mechanism chemistry");
+    selection.clear();hits.clear();mouseDown(screen(position));mouseUp(screen(position+Vec{20,15}));
+    check(toNative(doc)==locked,"dragging locked structure preserves the entire document");
+    selection.clear();history.clear();
+    SendMessageW(hwnd,WM_COMMAND,lockMechanismLayerCommand,0);check(!doc.mechanismsLocked,"mechanism lock toggles off");
+    command(104);check(doc.mechanismsLocked,"undo restores mechanism lock");command(105);check(!doc.mechanismsLocked,"redo restores unlocked mechanism");
+    command(selectMechanismLayerCommand);check(selection==std::vector<int>{owner},"unlocked mechanism row selects its mechanisms");
+    command(179);check(doc.mechanismsLocked,"image-only editing protects mechanisms");
+    command(181);check(!doc.mechanismsLocked&&!doc.imagesLocked&&!doc.graphsLocked,"unlock all includes mechanisms");
+    command(180);check(doc.mechanismsLocked,"graph-only editing protects mechanisms");command(181);
+    const int previousRight=right;
+    showLayers=true;right=180;HDC dc=GetDC(hwnd);paint(dc);ReleaseDC(hwnd,dc);
+    auto control=[&](int id){return std::any_of(hits.begin(),hits.end(),[&](const Hit& h){return h.id==id;});};
+    check(control(lockMechanismLayerCommand)&&control(selectMechanismLayerCommand),"layer panel exposes mechanism row and lock");
+    check(!helpText(lockMechanismLayerCommand).empty(),"mechanism lock has usage help");
+    right=previousRight;
+    showLayers=false;doc={};history.clear();selection.clear();targetContainer=0;
+}
 int main(int argc,char** argv){
     OleInitialize(nullptr);GdiplusStartupInput startup;ULONG_PTR token;GdiplusStartup(&token,&startup,nullptr);
     try{
@@ -567,6 +608,11 @@ int main(int argc,char** argv){
         check(RegisterClassW(&wc)!=0,"register hidden test window");
         auto hwnd=CreateWindowExW(0,wc.lpszClassName,L"Quality",WS_OVERLAPPEDWINDOW,0,0,1440,940,nullptr,nullptr,wc.hInstance,nullptr);
         check(hwnd!=nullptr,"create hidden editor");
+        if(argc==2&&std::string(argv[1])=="--mechanism-lock-only"){
+            mechanismLayerRegression(hwnd);DestroyWindow(hwnd);imageCache.clear();appearance::shutdown();GdiplusShutdown(token);OleUninitialize();
+            std::cout<<"PASS: mechanism layer lock, pointer protection, serialization, undo/redo and unlock-all\n";return 0;
+        }
+        mechanismLayerRegression(hwnd);
         if(argc==2&&std::string(argv[1])=="--ux-controls-only"){
             uxControlsRegression(hwnd);ringPlacementRegression();DestroyWindow(hwnd);imageCache.clear();appearance::shutdown();GdiplusShutdown(token);OleUninitialize();
             std::cout<<"PASS: UX controls, orbital pictograms and stroke appearance\n";return 0;

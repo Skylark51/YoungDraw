@@ -62,10 +62,12 @@ inline constexpr int mechanismLayoutAuditCommand = 286;
 inline constexpr int registerFigurePanelCommand = 287;
 inline constexpr int arrangeFigurePanelsCommand = 288;
 inline constexpr int tocFigureCommand = 289;
+inline constexpr int lockMechanismLayerCommand = 290;
+inline constexpr int selectMechanismLayerCommand = 291;
 inline constexpr int exportPngCommand = 247;
 inline constexpr int copyPngCommand = 248;
 
-inline constexpr bool isEditorCommand(int id){return (id>=100&&id<=tocFigureCommand)||(id>=301&&id<=418);}
+inline constexpr bool isEditorCommand(int id){return (id>=100&&id<=selectMechanismLayerCommand)||(id>=301&&id<=418);}
 struct SelectionFormatting {
     bool properties=false,atoms=false,text=false,arrows=false,stroke=false;
     int commonFace=7;

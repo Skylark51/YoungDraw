@@ -35,6 +35,16 @@ std::string chemicalScripts(const std::string& text) {
 double chemicalScriptScale(const std::string& text){return !text.empty()&&text.find_first_not_of("IVX")==std::string::npos?.55:.7;}
 int order(BondKind k) { return k==BondKind::Double||k==BondKind::PartialTriple?2:k==BondKind::Triple?3:1; }
 bool Document::isLocked(int id) const {
+    if(mechanismsLocked)for(const auto& reaction:reactions){
+        if(reaction.id==id)return true;
+        auto member=[&](int candidate){
+            for(const auto& slot:reaction.slots)if(std::find(slot.members.begin(),slot.members.end(),candidate)!=slot.members.end())return true;
+            for(const auto& link:reaction.links)if(std::find(link.members.begin(),link.members.end(),candidate)!=link.members.end())return true;
+            return false;
+        };
+        if(member(id))return true;
+        if(const auto* edge=bond(id);edge&&(member(edge->a)||member(edge->b)))return true;
+    }
     if(graphsLocked||!graphsVisible)for(const auto& p:plots)if(p.id==id)return true;
     if(imagesLocked||!imagesVisible)for(const auto& o:objects)if(o.id==id&&o.kind==ObjectKind::Image)return true;
     return false;
@@ -57,7 +67,7 @@ int Document::addBond(int a,int b,BondKind k) {
 }
 int Document::atomAt(Vec p,double t) const { int id=0;for(const auto& a:atoms) { double d=(a.p-p).length();if(d<t){t=d;id=a.id;}}return id; }
 int Document::bondAt(Vec p,double t) const {
-    int id=0;for(const auto& b:bonds){ Vec a=atom(b.a)->p,v=atom(b.b)->p-a;double ll=v.x*v.x+v.y*v.y;
+    int id=0;for(const auto& b:bonds){if(isLocked(b.id))continue; Vec a=atom(b.a)->p,v=atom(b.b)->p-a;double ll=v.x*v.x+v.y*v.y;
         if(ll<1e-12)continue; double u=std::clamp(((p-a).x*v.x+(p-a).y*v.y)/ll,0.,1.);double d=(p-a-v*u).length();if(d<t){t=d;id=b.id;}}
     return id;
 }

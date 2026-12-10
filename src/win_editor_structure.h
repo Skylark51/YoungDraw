@@ -9,6 +9,7 @@ bool replaceCarbonWithBenzene(int id);
 void placeBenzene(Vec center,bool alternateOrientation=false);
 
 std::optional<Document> runStructureEditor(const Document& fragment,HWND owner);
+void closeStructureEditor(HWND window);
 extern std::function<std::optional<Document>(const Document&)> structureEditor;
 void clean();
 void editMullikenSpin();

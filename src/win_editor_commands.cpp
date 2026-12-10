@@ -204,11 +204,12 @@ void command(int id){
   if(id==plotLegendCommand){openPlotManagerTool(primary(),id);return;}
   if(id>=plotAppearanceFirstCommand&&id<=plotAppearanceLastCommand){editPlotAppearance(primary(),id-plotAppearanceFirstCommand);return;}
  if(id==182||id==183){sidebarPage=id-182;showLayers=false;redraw();return;}if(id==219){auto r=ui::form(win,L"오비탈 설정",{ui::orbitalChoice(false,int(orbitalKind)),ui::orbitalChoice(true,orbitalPhase)});if(r){orbitalKind=OrbitalKind(std::stoi((*r)[0]));orbitalPhase=std::stoi((*r)[1]);tool=Orbital;selection.clear();status=L"오비탈: 클릭하거나 중심에서 바깥으로 드래그하세요.";}redraw();return;}if(id==175||id==176){showLayers=id==176;redraw();return;}
- if(id>=177&&id<=181){
-    bool images=doc.imagesLocked,graphs=doc.graphsLocked;
+ if((id>=177&&id<=181)||id==lockMechanismLayerCommand){
+    bool images=doc.imagesLocked,graphs=doc.graphsLocked,mechanisms=doc.mechanismsLocked;
     if(id==177)images=!images;if(id==178)graphs=!graphs;
-    if(id==179){images=false;graphs=true;}if(id==180){images=true;graphs=false;}if(id==181)images=graphs=false;
-    if(images!=doc.imagesLocked||graphs!=doc.graphsLocked){history.checkpoint(doc);doc.imagesLocked=images;doc.graphsLocked=graphs;pruneLockedSelection();status=L"레이어 잠금 적용 · 잠긴 항목은 보이지만 선택·이동·삭제되지 않습니다.";changed();}redraw();return;
+    if(id==lockMechanismLayerCommand)mechanisms=!mechanisms;
+    if(id==179){images=false;graphs=mechanisms=true;}if(id==180){images=mechanisms=true;graphs=false;}if(id==181)images=graphs=mechanisms=false;
+    if(images!=doc.imagesLocked||graphs!=doc.graphsLocked||mechanisms!=doc.mechanismsLocked){history.checkpoint(doc);doc.imagesLocked=images;doc.graphsLocked=graphs;doc.mechanismsLocked=mechanisms;pruneLockedSelection();status=L"레이어 잠금 적용 · 잠긴 항목은 보이지만 선택·이동·삭제되지 않습니다.";changed();}redraw();return;
  }
  pruneLockedSelection();
  if(id>=selectedBoldCommand&&id<=selectedStrokeThickerCommand){formatSelection(id);return;}
@@ -242,8 +243,8 @@ void command(int id){
  case tocFigureCommand:editTocFigure();break;
  case bondAnimationCommand:createBondAnimation();break;
  case 143:case 144:case 145:case 146:case 147:case 148:case 149:editMechanismControls(id);break;
- case 186:if(isolatedStructureEditing){writeFile(isolatedStructureResult,toNative(doc));dirty=false;DestroyWindow(win);}else editTargetStructure();break;
- case 187:if(isolatedStructureEditing)DestroyWindow(win);break;
+ case 186:if(isolatedStructureEditing){writeFile(isolatedStructureResult,toNative(doc));dirty=false;closeStructureEditor(win);}else editTargetStructure();break;
+ case 187:if(isolatedStructureEditing)closeStructureEditor(win);break;
  case 185:manageProjects();break;
  case mullikenSpinCommand:editMullikenSpin();break;
  case molecularAnnotationsCommand:editMolecularAnnotations();break;

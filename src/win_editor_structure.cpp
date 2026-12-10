@@ -550,6 +550,16 @@ LRESULT CALLBACK structureViewportProc(HWND window,UINT message,WPARAM wp,LPARAM
     return DefWindowProcW(window,message,wp,lp);
 }
 }
+void closeStructureEditor(HWND window){
+    // Re-enable the owning editor before the active window disappears. Waiting
+    // for process exit lets Windows activate an unrelated application instead.
+    const HWND owner=GetWindow(window,GW_OWNER);
+    if(owner&&IsWindow(owner)){
+        EnableWindow(owner,TRUE);
+        SetForegroundWindow(owner);
+    }
+    DestroyWindow(window);
+}
 std::optional<Document> runStructureEditor(const Document& fragment,HWND owner){
     wchar_t temporary[32768]{},name[32768]{},exe[32768]{};
     if(!GetTempPathW(32768,temporary)||!GetTempFileNameW(temporary,L"YDS",0,name)||!GetModuleFileNameW(nullptr,exe,32768))throw std::runtime_error("구조 편집용 임시 파일을 만들 수 없습니다.");
@@ -575,6 +585,7 @@ std::optional<Document> runStructureEditor(const Document& fragment,HWND owner){
         host->mount(viewport);
         commandLine+=L" "+std::to_wstring(reinterpret_cast<UINT_PTR>(viewport));
     }
+    else commandLine+=L" --owner "+std::to_wstring(reinterpret_cast<UINT_PTR>(owner));
     struct ViewportGuard {
         HWND child;
         ui::InlineDialogHost* host;
@@ -585,11 +596,15 @@ std::optional<Document> runStructureEditor(const Document& fragment,HWND owner){
     startup.dwFlags=STARTF_USESHOWWINDOW|STARTF_USEPOSITION|STARTF_USESIZE;
     startup.wShowWindow=SW_SHOWNORMAL;startup.dwX=placement.left;startup.dwY=placement.top;
     startup.dwXSize=width;startup.dwYSize=height;
-    PROCESS_INFORMATION process{};
-    if(!CreateProcessW(exe,commandLine.data(),nullptr,nullptr,FALSE,0,nullptr,nullptr,&startup,&process))throw std::runtime_error("독립 구조 편집 창을 열 수 없습니다.");
-    CloseHandle(process.hThread);
+    const HWND previousFocus=GetFocus();
     const bool enabled=IsWindowEnabled(owner)!=FALSE;
     if(enabled)EnableWindow(owner,FALSE);
+    PROCESS_INFORMATION process{};
+    if(!CreateProcessW(exe,commandLine.data(),nullptr,nullptr,FALSE,0,nullptr,nullptr,&startup,&process)){
+        if(enabled)EnableWindow(owner,TRUE);
+        throw std::runtime_error("독립 구조 편집 창을 열 수 없습니다.");
+    }
+    CloseHandle(process.hThread);
     bool quit=false;int quitCode=0;
     while(WaitForSingleObject(process.hProcess,0)==WAIT_TIMEOUT){
         if(viewport)if(auto editor=FindWindowExW(viewport,nullptr,L"YoungDrawWindow",nullptr)){
@@ -606,7 +621,7 @@ std::optional<Document> runStructureEditor(const Document& fragment,HWND owner){
     }
     DWORD exitCode=0;GetExitCodeProcess(process.hProcess,&exitCode);CloseHandle(process.hProcess);
     if(enabled)EnableWindow(owner,TRUE);
-    if(!viewport){SetForegroundWindow(owner);SetFocus(owner);}
+    if(!viewport){SetForegroundWindow(owner);SetFocus(IsWindow(previousFocus)&&(previousFocus==owner||IsChild(owner,previousFocus))?previousFocus:owner);}
     if(quit)PostQuitMessage(quitCode);
     if(exitCode)throw std::runtime_error("구조 편집 창이 종료되었습니다. 원래 메커니즘은 유지됩니다.");
     if(!fs::exists(result))return {};return fromNative(readFile(result.wstring()));
@@ -620,6 +635,7 @@ void editTargetStructure(){
         if(!found)for(auto& p:doc.plots)for(size_t i=0;i<p.states.size()&&!found;i++)for(bool above:{false,true}){auto& members=above?p.states[i].above:p.states[i].below;if(std::any_of(members.begin(),members.end(),[&](int id){return contains(chosen,id);})){targetContainer=p.id;targetSlot=i;targetAbove=above;selection={p.id};found=true;break;}}
     }
     if(!activeStructureTarget())throw std::runtime_error("먼저 수정할 단계의 구조 영역을 선택하세요.");
+    if(doc.isLocked(targetContainer))return;
     if(!finishInline(true))return;
     const int container=targetContainer;const size_t slot=targetSlot;const bool above=targetAbove;
     const Document before=doc;const auto fragment=structureInSlot(before,container,slot,above);

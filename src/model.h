@@ -197,7 +197,7 @@ struct MolecularMeasurement {
 struct Document {
     Style style;
     double figureWidthPt=0,figureHeightPt=0; // 0: ordinary canvas; positive: physical TOC output size.
-    bool imagesLocked=false,graphsLocked=false;
+    bool imagesLocked=false,graphsLocked=false,mechanismsLocked=false;
     bool imagesVisible=true,graphsVisible=true;
     int bondGeometryVersion=1;
     bool isLocked(int id) const;

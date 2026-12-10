@@ -142,8 +142,9 @@ void drawLayerPanel(Graphics& g,float x,int width){
         const bool active=std::any_of(ids.begin(),ids.end(),[](int id){return contains(selection,id);});
         appearance::rounded(g,{x+12,y,float(width-24),68},7,active?colors.hover:colors.raised);
         hits.push_back({select,{x+48,y+2,float(width-138),64}});
-        icon(g,symbol,{x+55,y+12,30,30},visible?colors.text:colors.muted);
-        text(g,label,x+92,y+10,12,colors.text,true);
+        const bool mechanism=select==selectMechanismLayerCommand;
+        icon(g,symbol,{x+55,y+12,mechanism?22.f:30.f,mechanism?22.f:30.f},visible?colors.text:colors.muted);
+        text(g,label,x+(mechanism?82:92),y+10,mechanism?11:12,colors.text,true);
         text(g,std::to_wstring(ids.size())+L"개"+(active?L" · 선택됨":L""),x+92,y+35,10,colors.muted);
         auto toggle=[&](int id,RectF box,bool active){
             hits.push_back({id,box});
@@ -152,29 +153,32 @@ void drawLayerPanel(Graphics& g,float x,int width){
             icon(g,id,{box.X+3,box.Y+3,22,22},active?colors.onAccent:colors.muted);
             if(id==eye&&!visible)rule(g,box.X+4,box.Y+24,box.X+24,box.Y+4,colors.muted);
         };
-        toggle(eye,{x+17,y+19,28,28},visible);
+        if(eye)toggle(eye,{x+17,y+19,28,28},visible);
         toggle(lock,{x+float(width-49),y+19,28,28},locked);
     };
-    std::vector<int> images,graphs;
+    std::vector<int> images,graphs,mechanisms;
     for(const auto& object:doc.objects)if(object.kind==ObjectKind::Image)images.push_back(object.id);
     for(const auto& graph:doc.plots)graphs.push_back(graph.id);
+    for(const auto& mechanism:doc.reactions)mechanisms.push_back(mechanism.id);
     row(200,L"그래프",130,graphs,doc.graphsVisible,doc.graphsLocked,selectGraphLayerCommand,graphVisibilityCommand,178);
     row(276,L"이미지",214,images,doc.imagesVisible,doc.imagesLocked,selectImageLayerCommand,imageVisibilityCommand,177);
-    text(g,L"빠른 편집 대상",x+16,368,11,colors.muted,true);
-    button(g,179,L"이미지만 편집",{x+12,394,float(width-24),32},doc.graphsLocked&&!doc.imagesLocked);
-    button(g,180,L"그래프만 편집",{x+12,434,float(width-24),32},doc.imagesLocked&&!doc.graphsLocked);
-    button(g,181,L"모두 잠금 해제",{x+12,474,float(width-24),32});
-    text(g,L"표시·잠금 상태는 문서에 저장됩니다.",x+16,530,11,colors.muted);
-    text(g,L"Ctrl+Z: 표시·잠금 변경 되돌리기",x+16,552,11,colors.muted);
+    row(352,L"메커니즘",120,mechanisms,true,doc.mechanismsLocked,selectMechanismLayerCommand,0,lockMechanismLayerCommand);
+    text(g,L"빠른 편집 대상",x+16,444,11,colors.muted,true);
+    button(g,179,L"이미지만 편집",{x+12,470,float(width-24),32},doc.graphsLocked&&doc.mechanismsLocked&&!doc.imagesLocked);
+    button(g,180,L"그래프만 편집",{x+12,510,float(width-24),32},doc.imagesLocked&&doc.mechanismsLocked&&!doc.graphsLocked);
+    button(g,181,L"모두 잠금 해제",{x+12,550,float(width-24),32});
+    text(g,L"표시·잠금 상태는 문서에 저장됩니다.",x+16,606,11,colors.muted);
+    text(g,L"Ctrl+Z: 표시·잠금 변경 되돌리기",x+16,628,11,colors.muted);
 }
 
 bool layerPanelCommand(int id){
-    if(id<imageVisibilityCommand||id>selectGraphLayerCommand)return false;
+    if((id<imageVisibilityCommand||id>selectGraphLayerCommand)&&id!=selectMechanismLayerCommand)return false;
     if(id<=graphVisibilityCommand){history.checkpoint(doc);if(id==imageVisibilityCommand)doc.imagesVisible=!doc.imagesVisible;else doc.graphsVisible=!doc.graphsVisible;changed();}
     else {
         cancel();tool=Select;selection.clear();targetContainer=0;
         if(id==selectImageLayerCommand)for(const auto& object:doc.objects)if(object.kind==ObjectKind::Image&&!doc.isLocked(object.id))selection.push_back(object.id);
         if(id==selectGraphLayerCommand)for(const auto& graph:doc.plots)if(!doc.isLocked(graph.id))selection.push_back(graph.id);
+        if(id==selectMechanismLayerCommand)for(const auto& mechanism:doc.reactions)if(!doc.isLocked(mechanism.id))selection.push_back(mechanism.id);
         status=selection.empty()?L"선택할 항목이 없거나 레이어가 숨김·잠금 상태입니다.":L"레이어 항목 선택 · 캔버스에서 이동하거나 편집하세요.";
     }
     redraw();return true;
