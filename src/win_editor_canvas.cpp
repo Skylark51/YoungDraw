@@ -244,7 +244,7 @@ void paint(HDC dc,bool reuseScene){std::vector<ui::HelpRegion> regionHelp;const 
  leftOffset=std::min(leftOffset,std::max(0,drawingPanelBottom-(wh-bottom)));
  const auto leftHits=hits.size();auto leftState=g.Save();g.SetClip(leftClip);g.TranslateTransform(0,float(-leftOffset));
  text(g,L"그리기",16,101,11,muted,true);
- const std::vector<int> drawingTools={200,209,201,204,217,207,208,210,211,212,216,215,dottedBondCommand,213,214,218,atomToolCommand};
+ const std::vector<int> drawingTools={200,209,201,atomToolCommand,217,207,208,210,211,212,216,215,dottedBondCommand,204,214,218,213};
  for(size_t i=0;i<drawingTools.size();i++)toolButton(g,drawingTools[i],{float(12+(i%2)*82),float(122+(i/2)*44),74,40},drawingTools[i]==(tool==AtomTool?atomToolCommand:tool==Wedge||tool==Hash?204:tool==Double||tool==Triple?201:tool==DottedBond||tool==Interaction?dottedBondCommand:200+int(tool)));
  text(g,L"원소",16,586,11,muted,true);std::vector<int> elements={1,6,7,8,9,17,25,26,27,29,23,28};
  for(int i=0;i<int(elements.size());i++)button(g,300+elements[i],ui::wide(symbol(elements[i])),{float(12+i%3*53),float(608+i/3*30),49,26},element==elements[i]);
