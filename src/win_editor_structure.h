@@ -10,6 +10,7 @@ void placeBenzene(Vec center,bool alternateOrientation=false);
 
 std::optional<Document> runStructureEditor(const Document& fragment,HWND owner);
 void closeStructureEditor(HWND window);
+void restoreStructureEditorFocus(HWND owner,HWND previousFocus);
 extern std::function<std::optional<Document>(const Document&)> structureEditor;
 void clean();
 void editMullikenSpin();

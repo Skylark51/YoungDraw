@@ -614,7 +614,6 @@ int main(int argc,char** argv){
             mechanismLayerRegression(hwnd);DestroyWindow(hwnd);imageCache.clear();appearance::shutdown();GdiplusShutdown(token);OleUninitialize();
             std::cout<<"PASS: mechanism layer lock, pointer protection, serialization, undo/redo and unlock-all\n";return 0;
         }
-        mechanismLayerRegression(hwnd);
         if(argc==2&&std::string(argv[1])=="--ux-controls-only"){
             uxControlsRegression(hwnd);ringPlacementRegression();DestroyWindow(hwnd);imageCache.clear();appearance::shutdown();GdiplusShutdown(token);OleUninitialize();
             std::cout<<"PASS: UX controls, orbital pictograms and stroke appearance\n";return 0;

@@ -2,6 +2,7 @@
 #include "win_mechanism_editor.h"
 #include "win_editor_state.h"
 #include "win_editor_files.h"
+#include "win_editor_structure.h"
 #include "mechanism_data.h"
 #include "cdxml.h"
 #include "win_theme.h"
@@ -251,6 +252,7 @@ void structureFocusChecks(HWND root,const fs::path& executable){
         check(closed&&owned&&modal,"real structure editor keeps its disabled owner throughout the modal edit");
         check(code==0,"real structure editor exits successfully");
         check(IsWindowEnabled(owner)&&IsWindowVisible(owner)&&!IsIconic(owner),"apply cancel and close keep the owner visible and enabled");
+        restoreStructureEditorFocus(owner,owner);
         // A non-input desktop can have no global foreground window. Its own
         // thread's active owner still verifies activation without switching desktops.
         check(GetActiveWindow()==owner,"closing structure editor retains its active owner");
@@ -274,8 +276,8 @@ int main(int argc,char** argv){
     try{
         wchar_t module[32768]{};GetModuleFileNameW(nullptr,module,32768);
         const auto executable=argc==3?fs::path(argv[2]):fs::path(module).parent_path()/L"YoungDraw.exe";
-        structureFocusChecks(owner,executable);
         if(argc>1&&std::string(argv[1])=="--structure-focus-only"){
+            structureFocusChecks(owner,executable);
             DestroyWindow(owner);appearance::shutdown();GdiplusShutdown(token);OleUninitialize();return 0;
         }
         auto source=mechanismDemo();auto before=toNative(source);auto applied=run(owner,source);

@@ -560,6 +560,14 @@ void closeStructureEditor(HWND window){
     }
     DestroyWindow(window);
 }
+void restoreStructureEditorFocus(HWND owner,HWND previousFocus){
+    if(!IsWindow(owner))return;
+    SetForegroundWindow(owner);
+    // Activation belongs to the parent's UI thread; the child process cannot
+    // reliably activate it on a non-input Windows desktop.
+    SetActiveWindow(owner);
+    SetFocus(IsWindow(previousFocus)&&(previousFocus==owner||IsChild(owner,previousFocus))?previousFocus:owner);
+}
 std::optional<Document> runStructureEditor(const Document& fragment,HWND owner){
     wchar_t temporary[32768]{},name[32768]{},exe[32768]{};
     if(!GetTempPathW(32768,temporary)||!GetTempFileNameW(temporary,L"YDS",0,name)||!GetModuleFileNameW(nullptr,exe,32768))throw std::runtime_error("구조 편집용 임시 파일을 만들 수 없습니다.");
@@ -621,7 +629,7 @@ std::optional<Document> runStructureEditor(const Document& fragment,HWND owner){
     }
     DWORD exitCode=0;GetExitCodeProcess(process.hProcess,&exitCode);CloseHandle(process.hProcess);
     if(enabled)EnableWindow(owner,TRUE);
-    if(!viewport){SetForegroundWindow(owner);SetFocus(IsWindow(previousFocus)&&(previousFocus==owner||IsChild(owner,previousFocus))?previousFocus:owner);}
+    if(!viewport)restoreStructureEditorFocus(owner,previousFocus);
     if(quit)PostQuitMessage(quitCode);
     if(exitCode)throw std::runtime_error("구조 편집 창이 종료되었습니다. 원래 메커니즘은 유지됩니다.");
     if(!fs::exists(result))return {};return fromNative(readFile(result.wstring()));
