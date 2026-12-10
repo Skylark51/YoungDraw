@@ -334,6 +334,7 @@ void fillSlot(Document& d,const Document& source,int container,size_t index,bool
 void optimizeMechanism(Document& d,const std::vector<int>& selection,bool cyclic){
     bool found=false;
     for(auto& r:d.reactions)if(selection.empty()||has(selection,r.id)){
+        if(d.isLocked(r.id)){found=true;continue;}
         found=true;if(cyclic&&r.explicitConnections())throw std::runtime_error("분기 연결을 유지하려면 가로 메커니즘 배치를 사용하세요.");Reaction old=r;r.cyclic=cyclic;
         if(cyclic){
             r.above.resize(r.slots.size());r.below.resize(r.slots.size());
@@ -371,13 +372,13 @@ void optimizeMechanism(Document& d,const std::vector<int>& selection,bool cyclic
         if(!lengths.empty()){std::sort(lengths.begin(),lengths.end());double median=lengths[lengths.size()/2];if(median>.001){Vec center;for(int id:ids)center=center+d.atom(id)->p;center=center*(1./ids.size());for(int id:ids)d.atom(id)->p=center+(d.atom(id)->p-center)*(d.style.bondLength/median);}}
         else for(auto& image:d.objects)if(has(ids,image.id)&&image.kind==ObjectKind::Image&&image.points.size()>1){Vec center=(image.points[0]+image.points[1])*.5,v=image.points[1]-image.points[0];double scale=std::min(1.,std::min(110./std::max(1.,std::abs(v.x)),80./std::max(1.,std::abs(v.y))));image.points[0]=center-v*(scale/2);image.points[1]=center+v*(scale/2);}
         readableRings(d,ids,rings);auto b=makeScene(d.subset(ids)).bounds;parts.push_back({ids,{b.x+b.w/2,b.y+b.h/2},b.w,b.h});};
-    for(auto& a:d.atoms)if(!seen.count(a.id)){auto ids=d.component(a.id);seen.insert(ids.begin(),ids.end());if(selection.empty()||std::any_of(ids.begin(),ids.end(),[&](int id){return has(selection,id);}))add(ids);}
+    for(auto& a:d.atoms)if(!seen.count(a.id)){auto ids=d.component(a.id);seen.insert(ids.begin(),ids.end());if(std::any_of(ids.begin(),ids.end(),[&](int id){return d.isLocked(id);}))continue;if(selection.empty()||std::any_of(ids.begin(),ids.end(),[&](int id){return has(selection,id);}))add(ids);}
     for(auto& o:d.objects)if(o.kind==ObjectKind::Image&&!d.isLocked(o.id)&&(selection.empty()||has(selection,o.id)))add({o.id});
     if(parts.size()<2)throw std::runtime_error("두 개 이상의 구조 또는 반응 블록을 선택하세요.");
     std::sort(parts.begin(),parts.end(),[](const Part& a,const Part& b){return a.center.x<b.center.x;});
     // Associate nearby annotations with their closest structure before repositioning.
     std::vector<int> arrows;
-    for(auto& o:d.objects)if(selection.empty()||has(selection,o.id)){
+    for(auto& o:d.objects)if(!d.isLocked(o.id)&&(selection.empty()||has(selection,o.id))){
         if(o.kind==ObjectKind::Text&&!o.points.empty()){size_t best=0;double distance=1e20;for(size_t i=0;i<parts.size();i++){double v=(parts[i].center-o.points[0]).length();if(v<distance){distance=v;best=i;}}parts[best].ids.push_back(o.id);}
         else if(o.head&&o.points.size()>=2)arrows.push_back(o.id);
     }

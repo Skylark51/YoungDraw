@@ -582,6 +582,8 @@ static void mechanismLayerRegression(HWND hwnd){
     BYTE oldKeys[256]{},keys[256]{};GetKeyboardState(oldKeys);keys[VK_CONTROL]=0x80;SetKeyboardState(keys);key('A');SetKeyboardState(oldKeys);
     check(selection==std::vector<int>{freeAtom},"Ctrl+A excludes every locked mechanism member");
     const auto locked=toNative(doc);check(fromNative(locked).mechanismsLocked&&fromCdxml(toCdxml(doc)).mechanismsLocked,"native and CDXML retain mechanism locks");
+    optimizeMechanism(doc,{},false);check(toNative(doc)==locked,"automatic horizontal layout preserves locked mechanisms");
+    optimizeMechanism(doc,{},true);check(toNative(doc)==locked,"automatic cyclic layout preserves locked mechanisms");
     command(selectMechanismLayerCommand);check(selection.empty(),"locked mechanism row selects no items");
     selection={owner,member};key(VK_DELETE);check(toNative(doc)==locked,"delete preserves locked mechanism chemistry");
     selection.clear();hits.clear();mouseDown(screen(position));mouseUp(screen(position+Vec{20,15}));
