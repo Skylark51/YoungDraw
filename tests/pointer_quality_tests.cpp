@@ -178,6 +178,53 @@ static void CALLBACK driveArrowColor(HWND owner,UINT,UINT_PTR timer,DWORD){
     SetDlgItemTextW(dialog,300,L"#123456");
     PostMessageW(dialog,WM_COMMAND,IDOK,0);
 }
+static void singleAtomRegression(HWND hwnd){
+    BYTE neutral[256]{};SetKeyboardState(neutral);
+    doc={};selection.clear();history.clear();dirty=false;zoom=2;origin={400,300};
+    tool=Select;element=6;hoverAtom=hoverBond=0;
+    auto paintHits=[&](){HDC dc=GetDC(hwnd);paint(dc);ReleaseDC(hwnd,dc);};
+    auto click=[&](Vec p){mouseDown(p);mouseUp(p);};
+    auto clickButton=[&](int id){
+        paintHits();const auto h=std::find_if(hits.begin(),hits.end(),[&](const Hit& h){return h.id==id;});
+        check(h!=hits.end(),"atom and element buttons remain reachable in the left sidebar");
+        click({h->box.X+h->box.Width/2,h->box.Y+h->box.Height/2});
+    };
+    clickButton(atomToolCommand);
+    check(tool==AtomTool&&!dirty,"atom sidebar icon activates without changing the document");
+    check(isEditorCommand(atomToolCommand)&&GetMenuState(GetSubMenu(GetMenu(hwnd),2),atomToolCommand,MF_BYCOMMAND)!=UINT(-1),"atom tool has native Insert menu routing");
+    const auto commands=availableEditorCommands(hwnd);
+    check(std::any_of(commands.begin(),commands.end(),[](const auto& c){return c.id==atomToolCommand;}),"atom tool is searchable");
+    click(screen({0,0}));
+    check(doc.atoms.size()==1&&doc.bonds.empty()&&!drawing&&dirty,"one click creates exactly one atom without a bond gesture");
+    const int carbon=doc.atoms[0].id;
+    check(doc.atom(carbon)->element==6&&doc.atom(carbon)->p.length()<1e-9,"single carbon is placed at the clicked world position");
+    auto snapshot=scene();
+    check(std::any_of(snapshot.items.begin(),snapshot.items.end(),[&](const auto& p){return p.owner==carbon&&p.type==Primitive::Text&&p.text=="C";}),"isolated carbon has a visible C glyph");
+    clickButton(308);
+    check(element==8&&doc.atom(carbon)->element==6,"choosing the next element preserves the previously placed atom");
+    click(screen({60,0}));const int oxygen=doc.atoms.back().id;
+    check(doc.atoms.size()==2&&doc.bonds.empty()&&doc.atom(oxygen)->element==8&&doc.hydrogens(oxygen)==0,"oxygen placement creates one bare atom without automatic hydrogens");
+    const auto placed=toNative(doc);
+    click(screen({60,0}));check(toNative(doc)==placed,"repeated clicks on the same atom do not duplicate or toggle it");
+    check(history.undo(doc)&&doc.atoms.size()==1&&doc.atom(carbon),"each atom placement is one undo step");
+    check(history.redo(doc)&&toNative(doc)==placed,"redo restores element and position");
+    check(toNative(fromNative(placed))==placed,"native save data retains isolated atoms");
+    auto imported=fromCdxml(toCdxml(doc));
+    check(imported.atoms.size()==2&&imported.bonds.empty()&&imported.atoms[0].element==6&&imported.atoms[1].element==8&&imported.hydrogens(imported.atoms[1].id)==0,"CDXML save data retains single atoms and hydrogen suppression");
+    clickButton(307);click(screen({0,0}));
+    check(doc.atoms.size()==2&&doc.atom(carbon)->element==7&&doc.bonds.empty(),"clicking an existing atom changes its element without adding a bond");
+    check(history.undo(doc)&&toNative(doc)==placed,"atom replacement undoes in one step");
+    command(201);
+    // Use the existing drag gesture to attach a bond after atom placement.
+    mouseDown(screen({0,0}));mouseUp(screen({0,50}));
+    check(!doc.bonds.empty(),"existing bond drawing remains available after placing atoms");
+    command(atomToolCommand);key(VK_ESCAPE);check(tool==Select,"Esc exits atom placement");
+    for(double scale:{.5,1.,2.}){
+        doc={};history.clear();selection.clear();zoom=scale;origin={400,300};element=6;command(atomToolCommand);
+        click(screen({30,40}));check(doc.atoms.size()==1&&(doc.atoms[0].p-Vec{30,40}).length()<1e-8,"atom placement respects zoom and viewport origin");
+    }
+    paintHits();
+}
 static void editorToolRegression(HWND hwnd){
     auto pointMessage=[&](UINT message,Vec p){
         SendMessageW(hwnd,message,0,MAKELPARAM(int(p.x),int(p.y)));
@@ -631,7 +678,20 @@ int main(int argc,char** argv){
             DestroyWindow(hwnd);imageCache.clear();appearance::shutdown();GdiplusShutdown(token);OleUninitialize();return 0;
         }
 
+        if(argc==2&&std::string(argv[1])=="--single-atom-only"){
+            singleAtomRegression(hwnd);
+            doc={};history.clear();selection.clear();zoom=2;origin={380,300};command(atomToolCommand);
+            for(int i=0;i<4;++i){element=std::vector<int>{6,7,8,26}[i];mouseDown(screen({i*60.,0}));mouseUp(screen({i*60.,0}));}
+            ShowWindow(hwnd,SW_SHOWNOACTIVATE);UpdateWindow(hwnd);
+            {Bitmap capture(ww,wh,PixelFormat32bppARGB);
+            {Graphics graphics(&capture);HDC dc=graphics.GetHDC();check(PrintWindow(hwnd,dc,PW_CLIENTONLY)!=FALSE,"capture the atom tool on the isolated desktop");graphics.ReleaseHDC(dc);}
+            const CLSID png={0x557cf406,0x1a04,0x11d3,{0x9a,0x73,0x00,0x00,0xf8,0x1e,0xf3,0x2e}};
+            check(capture.Save(L"single-atom-sidebar.png",&png,nullptr)==Ok,"save atom sidebar visual evidence");}
+            DestroyWindow(hwnd);imageCache.clear();appearance::shutdown();GdiplusShutdown(token);OleUninitialize();
+            std::cout<<"PASS: single atom sidebar, placement, replacement, undo, serialization and zoom\n";return 0;
+        }
         BYTE initialKeys[256]{};check(SetKeyboardState(initialKeys)!=FALSE,"initialize the isolated pointer test keyboard state");
+        singleAtomRegression(hwnd);
         chemicalInputRegression(hwnd);
         toolMenuReadabilityRegression(hwnd);
         sevenUxRegression(hwnd);

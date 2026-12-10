@@ -191,6 +191,11 @@ void command(int id){
     status=tool==Rotate?L"직접 회전 · 구조에서 드래그 · Shift: 15° 단위 · Space: 선택 도구":L"선택·이동";
     redraw();return;
  }
+ if(id==atomToolCommand){
+    cancel();tool=AtomTool;selection.clear();hoverAtom=hoverBond=targetContainer=0;
+    status=L"원자 · 아래 원소 선택 후 빈 공간 클릭: 한 개 배치 · 기존 원자 클릭: 원소 변경 · Space: 선택 도구";
+    redraw();return;
+ }
  if(id==204){toggleStereoBondTool();return;}
  if(id==198||id==199){groupSelected(id==199);return;}
  if(id>=190&&id<=197){alignSelection(id);return;}
@@ -224,7 +229,7 @@ void command(int id){
     if(edited){history.checkpoint(before);changed();}
     tool=DottedBond;status=L"점선 단일 결합: 기존 결합을 클릭하거나 원자 사이를 드래그하세요. 1 키: 실선 단일 결합.";redraw();return;
  }
- if(id==interactionToolCommand){tool=Interaction;selection.clear();redraw();return;}if(id>=200&&id<=218){if(id==217){auto before=doc;if(delocalizeBonds(doc,selection)){history.checkpoint(before);changed();}tool=Delocalized;}else{tool=Tool(id-200);selection.clear();}redraw();return;}if(id>=301&&id<=418){element=id-300;int aid=hoverAtom?hoverAtom:(doc.atom(primary())?primary():0);if(aid){history.checkpoint(doc);applyAtomElement(aid,element);changed();}redraw();return;}
+ if(id==interactionToolCommand){tool=Interaction;selection.clear();redraw();return;}if(id>=200&&id<=218){if(id==217){auto before=doc;if(delocalizeBonds(doc,selection)){history.checkpoint(before);changed();}tool=Delocalized;}else{tool=Tool(id-200);selection.clear();}redraw();return;}if(id>=301&&id<=418){element=id-300;int aid=hoverAtom?hoverAtom:(doc.atom(primary())?primary():0);if(aid&&tool!=AtomTool){history.checkpoint(doc);applyAtomElement(aid,element);changed();}redraw();return;}
  firstUseGuide(id);
  switch(id){
  case 230:searchCommands();break;

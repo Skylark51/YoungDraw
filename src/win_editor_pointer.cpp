@@ -395,6 +395,22 @@ void mouseDown(Vec p){hideTooltip();for(auto& h:hits)if((h.id==150||h.id==156)&&
         SetCapture(win);status=L"에너지 값을 구조나 구조 아래로 드래그하세요. Esc: 취소";redraw();return;
     }
     bool imageHit=false;for(auto& o:doc.objects)if(o.id==oid&&o.kind==ObjectKind::Image)imageHit=true;if(!aid&&!bid&&!imageHit&&!groupedObject(oid)&&pickSlot(w))return;targetContainer=0;int id=aid?aid:bid?bid:oid;bool shift=(GetKeyState(VK_SHIFT)&0x8000)!=0;if(id){if(shift){auto members=groupedSelection({id});if(contains(selection,id))selection.erase(std::remove_if(selection.begin(),selection.end(),[&](int member){return contains(members,member);}),selection.end());else{selection.insert(selection.end(),members.begin(),members.end());selection=groupedSelection(selection);}}else if(!contains(selection,id)){selection=groupedSelection({id});}if(!selection.empty()){dragSelection=selection;dragBefore=doc;dragBase=doc;dragging=true;moved=false;copyDrag=(GetKeyState(VK_CONTROL)&0x8000)!=0;SetCapture(win);}}else{if(!shift)selection.clear();boxing=true;SetCapture(win);}redraw();return;}
+ if(tool==AtomTool){
+    // Bond clicks must not fall through to the bond drawing/change gesture.
+    if(!aid&&(bid||oid))return;
+    const auto before=doc;
+    if(aid){
+        auto* atom=doc.atom(aid);
+        if(atom->element!=element||!atom->label.empty())applyAtomElement(aid,element);
+        selection={aid};
+    }
+    else {aid=doc.addAtom(w,element);selection={aid};}
+    doc.atom(aid)->explicitH=0;
+    targetContainer=0;hoverAtom=aid;hoverBond=0;
+    if(toNative(doc)!=toNative(before)){history.checkpoint(before);changed();}
+    else redraw();
+    return;
+ }
  if(tool==Text){beginInline(textAt(w),w);return;}
  if(tool==ImageTool){addImage(w);return;}
  if(tool==Ring5||tool==Ring6||tool==Benzene){
