@@ -610,6 +610,8 @@ int main(int argc,char** argv){
         check(RegisterClassW(&wc)!=0,"register hidden test window");
         auto hwnd=CreateWindowExW(0,wc.lpszClassName,L"Quality",WS_OVERLAPPEDWINDOW,0,0,1440,940,nullptr,nullptr,wc.hInstance,nullptr);
         check(hwnd!=nullptr,"create hidden editor");
+        if(argc==2&&std::string(argv[1])=="--small-viewport")
+            SetWindowPos(hwnd,nullptr,0,0,1024,768,SWP_NOZORDER|SWP_NOACTIVATE);
         if(argc==2&&std::string(argv[1])=="--mechanism-lock-only"){
             mechanismLayerRegression(hwnd);DestroyWindow(hwnd);imageCache.clear();appearance::shutdown();GdiplusShutdown(token);OleUninitialize();
             std::cout<<"PASS: mechanism layer lock, pointer protection, serialization, undo/redo and unlock-all\n";return 0;
@@ -736,6 +738,9 @@ int main(int argc,char** argv){
             hotkey('+');check(std::abs(doc.plots[0].inkScale-1.15)<1e-9&&doc.atom(unrelated)->charge==0,"plus adjusts a selected graph before atom charge shortcuts");
             hotkey('-');check(std::abs(doc.plots[0].inkScale-1)<1e-9,"minus reverses graph weight without requiring Shift");
             check(history.undo(doc)&&std::abs(doc.plots[0].inkScale-1.15)<1e-9&&history.undo(doc)&&doc.plots[0].inkScale==1,"each graph weight step is independently undoable");
+            // Rebuild toolbar/panel hit regions for this logical viewport. On a
+            // small runner, stale layer buttons can overlap the synthetic axis handle.
+            {HDC dc=GetDC(hwnd);paint(dc);ReleaseDC(hwnd,dc);}
             hoverAtom=0;history.clear();const auto beforeResize=toNative(doc);auto axes=scene().plotAxes.at(graph.id);
             Vec handle=screen(axes.xEnd);mouseDown(handle);mouseUp(handle+Vec{80,0});auto grown=scene().plotAxes.at(graph.id);
             check(std::abs((grown.xEnd-grown.origin).length()-(axes.xEnd-axes.origin).length()-80)<1e-5,"horizontal axis handle resizes only the horizontal axis");
@@ -746,6 +751,7 @@ int main(int argc,char** argv){
             mouseDown(handle);mouseUp(handle+Vec{0,-65});grown=scene().plotAxes.at(graph.id);
             check(std::abs((grown.yEnd-grown.origin).length()-(axes.yEnd-axes.origin).length()-65)<1e-5,"vertical axis handle independently changes vertical axis length");
             ww=nativeWidth;wh=nativeHeight;
+            {HDC dc=GetDC(hwnd);paint(dc);ReleaseDC(hwnd,dc);}
         }
         {
             auto darkness=[&](double scale){
