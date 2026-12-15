@@ -10,6 +10,7 @@
 #include "win_scripts.h"
 #include "win_ui.h"
 #include <windowsx.h>
+#include <richedit.h>
 
 namespace yd::editor {
 
@@ -17,6 +18,16 @@ HWND inlineEdit=nullptr;HFONT inlineFont=nullptr;WNDPROC oldEditProc=nullptr;
 InlineTarget inlineTarget;Document inlineBefore;bool inlineClosing=false,inlineValid=true,inlineComposing=false;
 std::string inlineTypeface="Arial";int inlineFace=1;COLORREF inlineColor=RGB(0,0,0);
 Vec inlineAnchor;int inlineWidth=0,inlineHeight=0;
+static void updateInlineAlignment(){
+    if(!inlineEdit)return;
+    auto* o=textObject(inlineTarget.owner);int alignment=o?(o->textAlignment<0?(o->centerText?1:0):o->textAlignment):1;
+    CHARRANGE range{};SendMessageW(inlineEdit,EM_EXGETSEL,0,(LPARAM)&range);
+    SendMessageW(inlineEdit,EM_SETSEL,0,-1);
+    PARAFORMAT2 format{};format.cbSize=sizeof(format);format.dwMask=PFM_ALIGNMENT;
+    format.wAlignment=alignment==1?PFA_CENTER:alignment==2?PFA_RIGHT:alignment==3?PFA_JUSTIFY:PFA_LEFT;
+    SendMessageW(inlineEdit,EM_SETPARAFORMAT,0,(LPARAM)&format);
+    SendMessageW(inlineEdit,EM_EXSETSEL,0,(LPARAM)&range);
+}
 Object* textObject(int id){for(auto& o:doc.objects)if(o.id==id&&o.kind==ObjectKind::Text)return &o;return nullptr;}
 std::string inlineValue(const InlineTarget& t){
     if(t.role==0){if(auto* o=textObject(t.owner))return o->text;if(auto* a=doc.atom(t.owner))return a->label.empty()?symbol(a->element):a->label;}
@@ -53,7 +64,7 @@ void previewInline(){
 }
 bool finishInline(bool commit){
     if(!inlineEdit||inlineClosing)return true;if(commit&&!inlineValid){SetFocus(inlineEdit);return false;}
-    if(commit){int n=GetWindowTextLengthW(inlineEdit);std::wstring value(n+1,0);GetWindowTextW(inlineEdit,value.data(),n+1);value.resize(n);setInlineValue(inlineTarget,ui::utf8(value));if(auto* o=textObject(inlineTarget.owner)){o->centerText=true;o->points[0]=inlineAnchor;}}
+    if(commit){int n=GetWindowTextLengthW(inlineEdit);std::wstring value(n+1,0);GetWindowTextW(inlineEdit,value.data(),n+1);value.resize(n);setInlineValue(inlineTarget,ui::utf8(value));}
     inlineClosing=true;HWND edit=inlineEdit;inlineEdit=nullptr;DestroyWindow(edit);if(inlineFont){DeleteObject(inlineFont);inlineFont=nullptr;}
     if(commit)if(auto* r=reaction(inlineTarget.owner))optimizeMechanism(doc,{r->id},r->cyclic);
     if(!commit)doc=inlineBefore;else{
@@ -68,13 +79,17 @@ LRESULT CALLBACK inlineProc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
     if(!inlineComposing&&ui::multilineShortcut(hwnd,msg,wp))return 0;
     if(!inlineComposing&&inlineTarget.role!=8&&ui::scriptShortcut(hwnd,msg,wp))return 0;
     if(msg==WM_KEYDOWN&&!inlineComposing){
+        if((GetKeyState(VK_CONTROL)&0x8000)&&!(GetKeyState(VK_MENU)&0x8000)&&!(GetKeyState(VK_SHIFT)&0x8000)){
+            int alignment=wp=='L'?0:wp=='E'?1:wp=='R'?2:wp=='J'?3:-1;
+            if(alignment>=0&&alignSelectedText(alignment))return 0;
+        }
         if((GetKeyState(VK_CONTROL)&0x8000)&&!(GetKeyState(VK_MENU)&0x8000)&&(wp==VK_TAB||wp=='W'||wp=='T')){if(isolatedStructureEditing){if(wp=='W')command(187);return 0;}if(finishInline(true)){if(wp=='T')command((GetKeyState(VK_SHIFT)&0x8000)?reopenClosedDocumentCommand:100);else if(wp=='W')closeDocumentTab(activeDocument);else switchDocumentTab((activeDocument+documents.size()+((GetKeyState(VK_SHIFT)&0x8000)?-1:1))%documents.size());SetFocus(win);}return 0;}
         if(wp=='A'&&(GetKeyState(VK_CONTROL)&0x8000)){SendMessageW(hwnd,EM_SETSEL,0,-1);return 0;}if(wp==VK_ESCAPE){finishInline(false);SetFocus(win);return 0;}
         if(wp==VK_TAB){std::vector<InlineTarget> targets;for(auto& t:scene().items)if(t.type==Primitive::Text&&!t.points.empty()&&!isMolecularAnnotation(t.textRole)&&(t.textRole||textObject(t.owner))&&std::none_of(targets.begin(),targets.end(),[&](const InlineTarget& a){return a.owner==t.owner&&a.role==t.textRole&&a.index==t.textIndex;}))targets.push_back({t.owner,t.textRole,t.textIndex,t.points[0],t.fontSize});
             auto current=std::find_if(targets.begin(),targets.end(),[](const InlineTarget& t){return t.owner==inlineTarget.owner&&t.role==inlineTarget.role&&t.index==inlineTarget.index;});
             if(current!=targets.end()&&targets.size()>1){int i=int(current-targets.begin()),n=int(targets.size());auto next=targets[size_t((i+n+((GetKeyState(VK_SHIFT)&0x8000)?-1:1))%n)];if(finishInline(true))beginInline(next,next.p);}else if(finishInline(true))SetFocus(win);return 0;}
         if(wp==VK_RETURN&&(!(GetKeyState(VK_SHIFT)&0x8000)||(GetKeyState(VK_CONTROL)&0x8000))){if(finishInline(true))SetFocus(win);return 0;}if(wp=='S'&&(GetKeyState(VK_CONTROL)&0x8000)){if(finishInline(true))save();return 0;}}
-    if(msg==WM_CHAR&&wp==VK_TAB)return 0;
+    if(msg==WM_CHAR&&(wp==VK_TAB||wp==5||wp==12||wp==18||wp==10))return 0;
     return CallWindowProcW(oldEditProc,hwnd,msg,wp,lp);
 }
 void beginInline(std::optional<InlineTarget> target,Vec at){
@@ -85,12 +100,57 @@ void beginInline(std::optional<InlineTarget> target,Vec at){
     inlineTypeface=doc.style.labelFont;inlineFace=doc.style.labelFace;inlineColor=RGB(0,0,0);
     inlineWidth=inlineHeight=0;inlineAnchor=inlineTarget.p;double lo=1e20,hi=-1e20,ty=1e20;
     for(auto& t:scene().items)if(t.type==Primitive::Text&&!t.points.empty()&&t.owner==inlineTarget.owner&&t.textRole==inlineTarget.role&&t.textIndex==inlineTarget.index){inlineTarget.size=std::max(inlineTarget.size,t.fontSize);lo=std::min(lo,t.points[0].x);hi=std::max(hi,t.points[0].x+measure(t.text,t.fontSize,t.font,t.face));ty=std::min(ty,t.points[0].y);}
-    if(hi>=lo)inlineAnchor={(lo+hi)/2,ty};if(auto* o=textObject(inlineTarget.owner);o&&o->centerText)inlineAnchor=o->points[0];
+    if(hi>=lo)inlineAnchor={(lo+hi)/2,ty};if(auto* o=textObject(inlineTarget.owner);o&&(o->centerText||o->textAlignment>=0))inlineAnchor=o->points[0];
     for(auto& t:scene().items)if(t.type==Primitive::Text&&t.owner==inlineTarget.owner&&t.textRole==inlineTarget.role&&t.textIndex==inlineTarget.index){inlineTypeface=t.font;inlineFace=t.face;auto c=rgb(t.color);inlineColor=RGB(c.GetR(),c.GetG(),c.GetB());break;}
-    inlineComposing=false;inlineClosing=true;inlineEdit=CreateWindowExW(0,L"EDIT",ui::wide(value).c_str(),WS_CHILD|WS_VISIBLE|WS_BORDER|WS_TABSTOP|ES_CENTER|ES_MULTILINE|ES_AUTOVSCROLL|ES_WANTRETURN|ES_NOHIDESEL,0,0,96,28,win,(HMENU)900,GetModuleHandleW(nullptr),nullptr);inlineClosing=false;
+    static HMODULE richEdit=LoadLibraryW(L"Msftedit.dll");if(!richEdit)throw std::runtime_error("Cannot load text editor");
+    inlineComposing=false;inlineClosing=true;inlineEdit=CreateWindowExW(0,MSFTEDIT_CLASS,ui::wide(value).c_str(),WS_CHILD|WS_VISIBLE|WS_BORDER|WS_TABSTOP|ES_CENTER|ES_MULTILINE|ES_AUTOVSCROLL|ES_WANTRETURN|ES_NOHIDESEL,0,0,96,28,win,(HMENU)900,GetModuleHandleW(nullptr),nullptr);inlineClosing=false;
     if(!inlineEdit){doc=inlineBefore;throw std::runtime_error("Cannot create text editor");}
+    SendMessageW(inlineEdit,EM_SETEVENTMASK,0,ENM_CHANGE);updateInlineAlignment();
     inlineFont=CreateFontW(-int(std::clamp(inlineTarget.size*zoom,1.,160.)),0,0,0,inlineFace&1?FW_BOLD:FW_NORMAL,inlineFace&2?TRUE:FALSE,FALSE,FALSE,DEFAULT_CHARSET,0,0,ANTIALIASED_QUALITY,0,ui::wide(inlineTypeface).c_str());SendMessageW(inlineEdit,WM_SETFONT,(WPARAM)inlineFont,TRUE);SendMessageW(inlineEdit,EM_SETLIMITTEXT,100000,0);
     oldEditProc=(WNDPROC)SetWindowLongPtrW(inlineEdit,GWLP_WNDPROC,(LONG_PTR)inlineProc);SendMessageW(inlineEdit,EM_SETMARGINS,EC_LEFTMARGIN|EC_RIGHTMARGIN,MAKELPARAM(2,2));sizeInline();SetFocus(inlineEdit);SendMessageW(inlineEdit,EM_SETSEL,0,-1);status=inlineTarget.role!=8?L"Ctrl+=: 아래첨자 · Ctrl+Shift+=: 위첨자 · 같은 키: 일반 입력 복귀 · Alt+Enter: 줄바꿈 · Enter: 완료 · Esc: 취소":L"Enter: 완료 · Alt+Enter / Shift+Enter: 줄바꿈 · Tab/Shift+Tab: 다음/이전 텍스트 · Esc: 취소";redraw();
+}
+bool alignSelectedText(int alignment){
+    Document before=doc;bool found=false;
+    for(int id:selection)if(!doc.isLocked(id))if(auto* o=textObject(id)){
+        o->textAlignment=alignment;o->centerText=alignment==1;found=true;
+    }
+    if(found&&!inlineEdit&&toNative(before)!=toNative(doc)){history.checkpoint(before);changed();}
+    if(found){updateInlineAlignment();status=L"텍스트 정렬을 변경했습니다. Ctrl+L: 왼쪽 · Ctrl+E: 가운데 · Ctrl+R: 오른쪽 · Ctrl+J: 양쪽";redraw();}
+    return found;
+}
+bool applySelectedTextFont(const std::string& family,int face,double size){
+    if(selection.size()!=1||doc.isLocked(selection.front()))return false;
+    auto* o=textObject(selection.front());if(!o)return false;
+    const double scale=size/o->fontSize;
+    for(auto& run:o->runs){run.font=family;run.face=(run.face&~1)|(face&1);run.size*=scale;}
+    o->font=family;o->face=face;o->fontSize=size;
+    if(inlineEdit){
+        inlineTypeface=family;inlineFace=face;inlineTarget.size=size;
+        auto font=CreateFontW(-int(std::clamp(size*zoom,1.,160.)),0,0,0,face&1?FW_BOLD:FW_NORMAL,face&2?TRUE:FALSE,FALSE,FALSE,DEFAULT_CHARSET,0,0,ANTIALIASED_QUALITY,0,ui::wide(family).c_str());
+        SendMessageW(inlineEdit,WM_SETFONT,(WPARAM)font,TRUE);if(inlineFont)DeleteObject(inlineFont);inlineFont=font;sizeInline();
+    }
+    redraw();return true;
+}
+void editSelectedTextStyle(){
+    if(selection.size()!=1||doc.isLocked(selection.front()))return;
+    auto* object=textObject(selection.front());if(!object)return;
+    const auto original=*object;const Document before=doc;const bool editing=inlineEdit!=nullptr;
+    // Keep focus changes inside the modal dialog from committing the inline editor.
+    inlineClosing=editing;
+    auto preview=[&](const std::vector<std::string>& values)->std::wstring{
+        FontFamily family(ui::wide(values[0]).c_str());if(family.GetLastStatus()!=Ok)return L"설치된 글꼴을 선택하세요.";
+        auto size=numeric(values[2],4,144);*textObject(original.id)=original;
+        applySelectedTextFont(values[0],(original.face&~1)|(values[1]=="1"?1:0),size);UpdateWindow(win);return {};
+    };
+    try{
+        auto result=ui::form(win,L"선택한 텍스트 서식",{
+            {L"글꼴",original.font,false,ui::fontFamilies(win),false,4,false,true},
+            {L"굵게",(original.face&1)?"1":"0",false,{L"보통",L"굵게"}},
+            ui::numericField(L"글자 크기 (pt)",original.fontSize,4,144,1)},preview);
+        if(!result){*textObject(original.id)=original;applySelectedTextFont(original.font,original.face,original.fontSize);}
+        else if(!editing&&toNative(before)!=toNative(doc)){history.checkpoint(before);changed();}
+    }catch(...){doc=before;inlineClosing=false;if(editing)SetFocus(inlineEdit);throw;}
+    inlineClosing=false;if(editing)SetFocus(inlineEdit);redraw();
 }
 bool applyTextColor(const std::string& value,const std::optional<InlineTarget>& target){
     colorValue(value);Document before=doc;bool found=false;

@@ -120,6 +120,7 @@ void formatSelection(int id){
     redraw();
 }
 void editDocumentStyle(){
+    if(tool==Text&&selection.size()==1&&textObject(selection.front())){editSelectedTextStyle();return;}
     const Document before=doc;
     const auto& old=before.style;
     const auto fields=std::vector<ui::Field>{
@@ -175,6 +176,7 @@ void editDocumentStyle(){
 }
 
 void command(int id){
+ if(id==150&&inlineEdit&&textObject(inlineTarget.owner)){editSelectedTextStyle();return;}
  resetElementCycle();
  cancelStageCopy();if(isolatedStructureEditing){if(id==102)id=186;if(id==109)id=187;if((id>=143&&id<=149)||id==100||id==101||id==185||id==140||id==141||id==120||id==130||id==spinMultiplicityPlotCommand||id==reactionProfilePlotCommand||id==167||id==insertBranchArrowsCommand||id==externalMechanismCommand||id==bondAnimationCommand||id==recognizeMechanismCommand)return;}std::optional<InlineTarget> colorTarget;if(id==156&&inlineEdit)colorTarget=inlineTarget;if(!finishInline(true))return;snapPlot=0;snapStart.reset();pendingEnergyGap.reset();
  if(drawingOptionCommand(id)||layerPanelCommand(id))return;

@@ -72,6 +72,7 @@ struct Object {
     int sourceAtom=0,targetAtom=0; bool autoRoute=false;
     int sourceBond=0,targetBond=0; double sourceBondT=.5,targetBondT=.5;
     bool centerText=true;
+    int textAlignment=-1; // -1 preserves legacy centerText; 0 left, 1 center, 2 right, 3 justify.
     ArrowCross cross;
     bool panelLabel=false; // Editable label belonging to a Figure panel group.
 };

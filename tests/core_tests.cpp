@@ -585,5 +585,23 @@ int main(){try{
      check(imported.atom(untouched)->p.x==300,"projection cleanup leaves an unselected component unchanged");
      auto stable=imported;cleanStructure(imported,{a},true);for(auto& atom:stable.atoms)check((atom.p-imported.atom(atom.id)->p).length()<1e-8,"projection cleanup is stable on repeated use");
  }
+ {
+     Document textDocument;Object text;text.id=1;text.kind=ObjectKind::Text;text.fontSize=10;text.points={{100,100}};text.text="long text\nx y\nz";textDocument.objects={text};
+     auto measure=[](const std::string& value,double,const std::string&,int){return value.size()*5.;};
+     for(bool rich:{false,true})for(int alignment=0;alignment<4;++alignment){
+         auto& object=textDocument.objects[0];object.textAlignment=alignment;object.runs.clear();
+         if(rich)object.runs={{object.text,"#000000","Arial",10,0}};
+         auto rendered=makeScene(textDocument,measure);double left=1e20,right=-1e20,lastLeft=1e20,lastRight=-1e20;
+         for(const auto& item:rendered.items)if(item.type==Primitive::Text&&item.owner==1){
+             auto p=item.points[0];double end=p.x+measure(item.text,item.fontSize,item.font,item.face);
+             if(std::abs(p.y-113)<1e-6){left=std::min(left,p.x);right=std::max(right,end);}
+             if(std::abs(p.y-126)<1e-6){lastLeft=std::min(lastLeft,p.x);lastRight=std::max(lastRight,end);}
+         }
+         double expected=alignment==1?92.5:alignment==2?107.5:77.5;
+         check(std::abs(left-expected)<1e-6,"plain and styled text honor left, center, right and justified paragraph origins");
+         check(std::abs(right-(alignment==3?122.5:expected+15))<1e-6,"justification expands spaces to paragraph width");
+         check(std::abs(lastRight-lastLeft-5)<1e-6,"justification leaves final row unstretched");
+     }
+ }
  std::cout<<"PASS: "<<checks<<" checks (editing, cleanup, templates, blocks, graph, XML compatibility)\n";return 0;
  }catch(const std::exception& e){std::cerr<<"FAIL: "<<e.what()<<'\n';return 1;}}

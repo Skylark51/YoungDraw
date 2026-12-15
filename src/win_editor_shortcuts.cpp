@@ -1,6 +1,7 @@
 #include "win_theme.h"
 #include "win_editor_clipboard.h"
 #include "win_editor_commands.h"
+#include "win_editor_text.h"
 #include "win_editor_chrome.h"
 #include "win_editor_plot.h"
 #include "win_editor_pointer.h"
@@ -310,12 +311,13 @@ void key(WPARAM k){
         return;
     }
     if(ctrl){
+        if(!shift&&(k=='L'||k=='E'||k=='R'||k=='J')&&alignSelectedText(k=='L'?0:k=='E'?1:k=='R'?2:3))return;
         if(k=='T'){command(shift?reopenClosedDocumentCommand:100);return;}
         if(shift&&k=='F'){searchCommands();return;}
         if(shift&&k=='P'){command(166);return;}
         if(shift&&(k=='H'||k=='V')){command(k=='H'?160:161);return;}
         if(shift&&k=='X'){command(125);return;}
-        if(shift&&(k=='C'||k=='L')){auto before=doc;for(auto& o:doc.objects)if(contains(selection,o.id)&&o.kind==ObjectKind::Text)o.centerText=k=='C';if(toNative(before)!=toNative(doc)){history.checkpoint(before);changed();}redraw();return;}
+        if(shift&&(k=='C'||k=='L')){alignSelectedText(k=='C'?1:0);return;}
         if(shift&&(k=='N'||k=='M'||k=='J'||k=='R'||k=='D')){status=L"이 ChemDraw 단축키에 해당하는 기능은 아직 지원하지 않습니다.";redraw();return;}
         switch(k){
         case VK_TAB:if(!documents.empty())switchDocumentTab((activeDocument+documents.size()+(shift?-1:1))%documents.size());break;

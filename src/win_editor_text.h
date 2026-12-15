@@ -17,6 +17,9 @@ std::optional<InlineTarget> textAt(Vec p);
 void previewInline();
 bool finishInline(bool commit);
 void beginInline(std::optional<InlineTarget> target,Vec at);
+bool alignSelectedText(int alignment);
+bool applySelectedTextFont(const std::string& family,int face,double size);
+void editSelectedTextStyle();
 bool applyTextColor(const std::string& value,const std::optional<InlineTarget>& target={});
 void textColorPalette(const std::optional<InlineTarget>& target);
 

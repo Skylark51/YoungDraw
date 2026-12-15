@@ -255,7 +255,10 @@ void paint(HDC dc,bool reuseScene){std::vector<ui::HelpRegion> regionHelp;const 
      else if(h.id>=200&&h.id<=218)shown=h.id-200;
  }
  text(g,shown==Ring6?std::wstring(ringTemplateName())+L" · 클릭: 배치":toolNames[size_t(shown)],12,738,10,muted);
- button(g,150,ui::wide(doc.style.labelFont)+((doc.style.labelFace&1)?L" 굵게":L"")+L" / "+ui::wide(number(doc.style.lineWidth))+L" pt",{12,760,156,29});
+ if(tool==Text&&selection.size()==1&&textObject(selection.front())){
+     const auto* selected=textObject(selection.front());
+     button(g,150,ui::wide(selected->font)+((selected->face&1)?L" 굵게":L"")+L" / "+ui::wide(number(selected->fontSize))+L" pt",{12,760,156,29});
+ }else button(g,150,ui::wide(doc.style.labelFont)+((doc.style.labelFace&1)?L" 굵게":L"")+L" / "+ui::wide(number(doc.style.lineWidth))+L" pt",{12,760,156,29});
 
  g.Restore(leftState);clipHits(leftHits,leftClip,0,float(-leftOffset));
  if(wh-bottom<drawingPanelBottom)text(g,L"↕ 휠",float(left-46),89,10,muted);

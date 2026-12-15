@@ -95,14 +95,43 @@ std::vector<ScriptRun> scriptRuns(const std::string& input){
 static double textWidth(const Measure& m,const std::string& s,double size,const std::string& font="Arial",int face=1){
     double width=0;std::istringstream lines(s);std::string line;while(std::getline(lines,line)){if(!line.empty()&&line.back()=='\r')line.pop_back();double row=0;for(auto& run:scriptRuns(line)){double fs=size*(run.script?(run.script==1?chemicalScriptScale(run.text):.7):1);size_t chars=0;for(unsigned char c:run.text)if((c&0xc0)!=0x80)chars++;row+=m?m(run.text,fs,font,run.italic?face|2:face):chars*fs*(face&1?.62:.56);}width=std::max(width,row);}return width;
 }
-static void emitText(std::vector<Primitive>& items,Primitive base,Vec at,bool center,const Measure& measure){
+static void emitText(std::vector<Primitive>& items,Primitive base,Vec at,bool center,const Measure& measure,int alignment=-1){
     auto value=base.text;std::istringstream rows(value);std::string row;size_t line=0;
+    const double paragraphWidth=textWidth(measure,value,base.fontSize,base.font,base.face);
     while(std::getline(rows,row)){
         if(!row.empty()&&row.back()=='\r')row.pop_back();double x=at.x-(center?textWidth(measure,row,base.fontSize,base.font,base.face)/2:0),y=at.y+line++*base.fontSize*1.3;
-        for(auto& run:scriptRuns(row)){auto t=base;t.text=run.text;if(run.italic)t.face|=2;t.fontSize*=run.script?(run.script==1?chemicalScriptScale(run.text):.7):1;t.points={{x,y+(run.script==1?-base.fontSize*.35:run.script==-1?base.fontSize*.3:0)}};items.push_back(t);x+=textWidth(measure,run.text,t.fontSize,t.font,t.face);}
+        if(alignment>=0){double width=textWidth(measure,row,base.fontSize,base.font,base.face);x=at.x-paragraphWidth/2+(alignment==1?(paragraphWidth-width)/2:alignment==2?paragraphWidth-width:0);}
+        size_t gaps=std::count(row.begin(),row.end(),' ');
+        const double extra=alignment==3&&rows.peek()!=std::char_traits<char>::eof()&&gaps?(paragraphWidth-textWidth(measure,row,base.fontSize,base.font,base.face))/gaps:0;
+        // Split at word spaces only for justified rows; script formatting stays intact.
+        size_t start=0;
+        do{size_t end=extra>0?row.find(' ',start):std::string::npos;auto part=row.substr(start,end==std::string::npos?end:end-start);
+            for(auto& run:scriptRuns(part)){auto t=base;t.text=run.text;if(run.italic)t.face|=2;t.fontSize*=run.script?(run.script==1?chemicalScriptScale(run.text):.7):1;t.points={{x,y+(run.script==1?-base.fontSize*.35:run.script==-1?base.fontSize*.3:0)}};items.push_back(t);x+=textWidth(measure,run.text,t.fontSize,t.font,t.face);}
+            if(end==std::string::npos)break;x+=textWidth(measure," ",base.fontSize,base.font,base.face)+extra;start=end+1;
+        }while(start<=row.size());
     }if(value.empty()){base.points={at};items.push_back(base);}
 }
 // Find a shortest alternate path. Its centroid chooses the inside of a ring.
+static void emitAlignedRuns(std::vector<Primitive>& items,const Object& object,Primitive base,const Measure& measure){
+    std::vector<std::vector<Primitive>> rows(1);std::vector<double> widths(1,0);std::vector<size_t> gaps(1,0);
+    for(const auto& run:object.runs){
+        size_t start=0;
+        for(size_t i=0;i<=run.text.size();++i)if(i==run.text.size()||run.text[i]==' '||run.text[i]=='\n'){
+            auto add=[&](std::string text){if(text.empty())return;auto part=base;part.text=text;part.font=run.font;part.fontSize=run.size;part.face=run.face;part.color=run.color;rows.back().push_back(part);widths.back()+=textWidth(measure,text,run.size,run.font,run.face);};
+            auto text=run.text.substr(start,i-start);if(!text.empty()&&text.back()=='\r')text.pop_back();add(text);
+            if(i<run.text.size()){if(run.text[i]==' '){add(" ");++gaps.back();}else{rows.emplace_back();widths.push_back(0);gaps.push_back(0);}}start=i+1;
+        }
+    }
+    double width=*std::max_element(widths.begin(),widths.end());
+    for(size_t row=0;row<rows.size();++row){
+        double x=object.points[0].x-width/2+(object.textAlignment==1?(width-widths[row])/2:object.textAlignment==2?width-widths[row]:0);
+        double extra=object.textAlignment==3&&row+1<rows.size()&&gaps[row]?(width-widths[row])/gaps[row]:0;
+        for(auto part:rows[row]){int script=part.face&96;double offset=script==32?part.fontSize*.45:script==64?-part.fontSize*.4:0;
+            part.points={{x,object.points[0].y+row*object.fontSize*1.3+(object.fontSize-part.fontSize)*.91+offset}};items.push_back(part);
+            x+=textWidth(measure,part.text,part.fontSize,part.font,part.face)+(part.text==" "?extra:0);
+        }
+    }
+}
 static std::vector<int> ringPath(const Document& d,const Bond& skip){
     std::queue<int> q;q.push(skip.a);std::map<int,int> prev;prev[skip.a]=-1;
     while(!q.empty()){int a=q.front();q.pop();if(a==skip.b)break;for(auto& b:d.bonds){if(b.id==skip.id)continue;int n=b.a==a?b.b:b.b==a?b.a:0;if(n&&!prev.count(n)){prev[n]=a;q.push(n);}}}
@@ -391,8 +420,9 @@ Scene makeScene(const Document& d,const Measure& measure){
         }
         if(o.head&&(o.kind==ObjectKind::Line||o.kind==ObjectKind::Curve)){Object routed=o;routed.points=routeArrow(d,o,boxes);s.arrowPaths[o.id]=routed.points;auto pieces=arrowPrimitives(routed);s.items.insert(s.items.end(),pieces.begin(),pieces.end());appendArrowCross(s.items,pieces,o.cross,o.id);continue;}
         switch(o.kind){case ObjectKind::Line:p.type=Primitive::Line;break;case ObjectKind::Curve:p.type=Primitive::Bezier;break;case ObjectKind::Text:p.type=Primitive::Text;break;case ObjectKind::Ellipse:p.type=Primitive::Ellipse;break;case ObjectKind::Rectangle:p.type=Primitive::Box;break;case ObjectKind::Image:p.type=Primitive::Image;p.imageHex=o.imageHex;p.mime=o.mime;break;}
-        if(o.kind==ObjectKind::Text&&!o.runs.empty()){Vec cursor=o.points[0];double baseline=cursor.y+o.fontSize*.91;for(auto& run:o.runs){Primitive t=p;t.text=run.text;t.fontSize=run.size;t.color=run.color;t.font=run.font;t.face=run.face;int script=run.face&96;double offset=script==32?run.size*.45:script==64?-run.size*.4:0;t.points={{cursor.x,baseline-run.size*.91+offset}};s.items.push_back(t);cursor.x+=textWidth(measure,run.text,run.size,run.font,run.face);}}
-        else if(o.kind==ObjectKind::Text){emitText(s.items,p,o.points[0],o.centerText,measure);}
+        if(o.kind==ObjectKind::Text&&!o.runs.empty()&&o.textAlignment>=0)emitAlignedRuns(s.items,o,p,measure);
+        else if(o.kind==ObjectKind::Text&&!o.runs.empty()){Vec cursor=o.points[0];double baseline=cursor.y+o.fontSize*.91;for(auto& run:o.runs){Primitive t=p;t.text=run.text;t.fontSize=run.size;t.color=run.color;t.font=run.font;t.face=run.face;int script=run.face&96;double offset=script==32?run.size*.45:script==64?-run.size*.4:0;t.points={{cursor.x,baseline-run.size*.91+offset}};s.items.push_back(t);cursor.x+=textWidth(measure,run.text,run.size,run.font,run.face);}}
+        else if(o.kind==ObjectKind::Text){emitText(s.items,p,o.points[0],o.centerText,measure,o.textAlignment);}
         else s.items.push_back(p);
         if(o.head&&o.points.size()>=2){Vec z=o.points.back(),a=o.points[o.points.size()-2];Vec v=z-a;double len=v.length();if(len>.001){Vec u=v*(1/len),n{-u.y,u.x};Primitive head;head.owner=o.id;head.type=Primitive::Polygon;head.color=o.color;head.points=o.head==2?std::vector<Vec>{z,z-u*5+n*2}:std::vector<Vec>{z,z-u*5+n*2,z-u*5-n*2};s.items.push_back(head);}}
     }

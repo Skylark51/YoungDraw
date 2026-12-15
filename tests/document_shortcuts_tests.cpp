@@ -4,9 +4,12 @@
 #include "win_editor_commands.h"
 #include "win_editor_window.h"
 #include "win_editor_images.h"
+#include "win_editor_pointer.h"
+#include "win_editor_chrome.h"
 #include "win_theme.h"
 #include "cdxml.h"
 #include <iostream>
+#include <richedit.h>
 
 using namespace yd;
 using namespace yd::editor;
@@ -17,6 +20,15 @@ static void shortcut(HWND hwnd,WPARAM key,bool shift=false,bool alt=false){
     SetKeyboardState(keys);SendMessageW(hwnd,alt?WM_SYSKEYDOWN:WM_KEYDOWN,key,0);SetKeyboardState(previous);
 }
 static int closeAnswer=IDNO;
+static bool textFormSeen=false,textFormCancel=false;
+static void CALLBACK editTextForm(HWND owner,UINT,UINT_PTR timer,DWORD){
+    auto dialog=GetLastActivePopup(owner);wchar_t title[80]{};GetWindowTextW(dialog,title,80);
+    if(std::wstring(title)!=L"선택한 텍스트 서식")return;
+    KillTimer(owner,timer);textFormSeen=GetDlgItem(dialog,103)==nullptr;
+    SetDlgItemTextW(dialog,100,L"Times New Roman");
+    SetDlgItemTextW(dialog,102,L"24");
+    PostMessageW(dialog,WM_COMMAND,textFormCancel?IDCANCEL:IDOK,0);
+}
 static void CALLBACK answerClose(HWND owner,UINT,UINT_PTR timer,DWORD){
     auto popup=GetLastActivePopup(owner);
     if(popup==owner)return;
@@ -30,6 +42,47 @@ int main(){
         check(RegisterClassW(&wc)!=0,"register shortcut regression window");
         hwnd=CreateWindowExW(0,wc.lpszClassName,L"Shortcuts",WS_OVERLAPPEDWINDOW,0,0,1440,940,nullptr,nullptr,wc.hInstance,nullptr);
         check(hwnd&&documentTabs,"create document tabs");
+        {
+            doc={};history.clear();tool=Text;
+            int a=doc.addAtom({20,20},8),b=doc.addAtom({50,20});doc.addBond(a,b);
+            Object text;text.id=doc.nextId++;text.kind=ObjectKind::Text;text.points={{200,150}};text.text="wide text line\na b\nlast";
+            doc.objects.push_back(text);auto other=text;other.id=doc.nextId++;other.points={{400,300}};doc.objects.push_back(other);
+            const auto original=toNative(doc);const auto style=doc.style;
+            beginInline(InlineTarget{text.id,0,-1,text.points[0],text.fontSize},text.points[0]);
+            SetWindowTextW(inlineEdit,L"First");SendMessageW(inlineEdit,EM_SETSEL,5,5);
+            BYTE previous[256]{},keys[256]{};GetKeyboardState(previous);keys[VK_MENU]=0x80;SetKeyboardState(keys);
+            SendMessageW(inlineEdit,WM_SYSKEYDOWN,VK_RETURN,0);SetKeyboardState(previous);
+            SendMessageW(inlineEdit,EM_REPLACESEL,TRUE,(LPARAM)L"Second");
+            wchar_t multiline[40]{};GetWindowTextW(inlineEdit,multiline,40);
+            check(std::wstring(multiline)==L"First\r\nSecond","rich inline editor retains Alt+Enter multiline input");
+            SetWindowTextW(inlineEdit,L"wide text line\na b\nlast");
+            textFormSeen=false;SetTimer(hwnd,991,10,editTextForm);
+            hits.insert(hits.begin(),{150,RectF(4,700,100,30)});mouseDown({10,710});
+            KillTimer(hwnd,991);
+            check(textFormSeen&&inlineEdit,"sidebar opens scoped font dialog and keeps active text editor");
+            check(textObject(text.id)->font=="Times New Roman"&&textObject(text.id)->fontSize==24,"font dialog updates clicked text");
+            check(doc.style.labelFont==style.labelFont&&doc.style.fontSize==style.fontSize&&doc.style.lineWidth==style.lineWidth&&
+                  textObject(other.id)->font==other.font&&textObject(other.id)->fontSize==other.fontSize&&doc.bonds[0].lineWidth==std::nullopt,
+                  "font dialog preserves other text, atom labels, bonds and document defaults");
+            for(auto key:std::vector<WPARAM>{'L','E','R','J'}){
+                shortcut(inlineEdit,key);int align=key=='L'?0:key=='E'?1:key=='R'?2:3;
+                check(inlineEdit&&textObject(text.id)->textAlignment==align&&textObject(other.id)->textAlignment==-1,"alignment shortcuts affect active text only");
+                PARAFORMAT2 paragraph{};paragraph.cbSize=sizeof(paragraph);SendMessageW(inlineEdit,EM_GETPARAFORMAT,0,(LPARAM)&paragraph);
+                check(paragraph.wAlignment==(align==0?PFA_LEFT:align==1?PFA_CENTER:align==2?PFA_RIGHT:PFA_JUSTIFY),"inline editor displays requested alignment");
+            }
+            check(finishInline(true),"commit formatted text");
+            auto formatted=toNative(doc);
+            check(fromNative(formatted).objects[0].textAlignment==3&&fromCdxml(toCdxml(doc)).objects[0].textAlignment==3,"alignment survives native and CDXML round trips");
+            check(history.undo(doc)&&toNative(doc)==original,"font and alignment changes undo with inline edit");
+            check(history.redo(doc)&&toNative(doc)==formatted,"redo restores font and alignment");
+            beginInline(InlineTarget{text.id,0,-1,text.points[0],24},text.points[0]);
+            textFormCancel=true;SetTimer(hwnd,991,10,editTextForm);command(150);KillTimer(hwnd,991);textFormCancel=false;
+            check(inlineEdit&&textObject(text.id)->fontSize==24,"cancelled font dialog retains editor");
+            shortcut(inlineEdit,'L');finishInline(false);check(toNative(doc)==formatted,"Escape restores text format and alignment");
+            selection={text.id};shortcut(hwnd,'R');check(textObject(text.id)->textAlignment==2,"selected text accepts Ctrl+R");
+            check(history.undo(doc)&&toNative(doc)==formatted,"selected text alignment has undo");
+            doc={};history.clear();selection.clear();dirty=false;tool=Select;
+        }
         const auto initial=toNative(doc);
         shortcut(hwnd,'T',true);
         check(documents.size()==1&&toNative(doc)==initial,"empty reopen history leaves document intact");
