@@ -119,16 +119,18 @@ void formatSelection(int id){
     }
     redraw();
 }
-void editDocumentStyle(){
-    if(tool==Text&&selection.size()==1&&textObject(selection.front())){editSelectedTextStyle();return;}
+void editDocumentStyle(bool allText=false){
+    if(!allText&&tool==Text&&selection.size()==1&&textObject(selection.front())){editSelectedTextStyle();return;}
     const Document before=doc;
     const auto& old=before.style;
-    const auto fields=std::vector<ui::Field>{
+    const double maxFontSize=allText&&!before.plots.empty()?72:144;
+    auto fields=std::vector<ui::Field>{
         {L"글꼴",old.labelFont,false,ui::fontFamilies(win),false,4,false,true},
         {L"굵게",(old.labelFace&1)?"1":"0",false,{L"보통",L"굵게"}},
-        ui::numericField(L"글자 크기 (pt)\n휠 또는 ↑ / ↓ 키",old.fontSize,4,144,1),
+        ui::numericField(L"글자 크기 (pt)\n휠 또는 ↑ / ↓ 키",old.fontSize,4,maxFontSize,1),
         ui::numericField(L"선 굵기 (pt)\n휠 또는 ↑ / ↓ 키",old.lineWidth,.1,30,.1)
     };
+    if(allText)fields.pop_back();
     auto preview=[&](const std::vector<std::string>& values)->std::wstring{
         const auto family=ui::wide(values[0]);
         FontFamily font(family.c_str());
@@ -136,8 +138,8 @@ void editDocumentStyle(){
         Style updated=old;
         updated.labelFont=values[0];
         updated.labelFace=(old.labelFace&~1)|(values[1]=="1"?1:0);
-        updated.fontSize=values[2]==number(old.fontSize)?old.fontSize:numeric(values[2],4,144);
-        updated.lineWidth=values[3]==number(old.lineWidth)?old.lineWidth:numeric(values[3],.1,30);
+        updated.fontSize=values[2]==number(old.fontSize)?old.fontSize:numeric(values[2],4,maxFontSize);
+        if(!allText)updated.lineWidth=values[3]==number(old.lineWidth)?old.lineWidth:numeric(values[3],.1,30);
         const double textScale=updated.fontSize/old.fontSize;
         const double inkScale=updated.lineWidth/old.lineWidth;
         updated.boldWidth=old.boldWidth*inkScale;
@@ -149,6 +151,14 @@ void editDocumentStyle(){
             size*=textScale;
         };
         for(auto& atom:candidate.atoms)if(!candidate.isLocked(atom.id)){
+            if(allText){
+                const double size=updated.fontSize/std::max(.01,atom.drawingScale);
+                const double scale=size/atom.labelSize.value_or(old.fontSize);
+                atom.labelSize=size;atom.labelFont=updated.labelFont;
+                atom.labelFace=(atom.labelFace.value_or(old.labelFace)&~1)|(updated.labelFace&1);
+                for(auto& run:atom.labelRuns){run.font=updated.labelFont;run.face=(run.face&~1)|(updated.labelFace&1);run.size*=scale;}
+                continue;
+            }
             if(atom.labelSize)*atom.labelSize*=textScale;
             if(atom.labelFace&&updated.labelFace!=old.labelFace)*atom.labelFace=(*atom.labelFace&~1)|(updated.labelFace&1);
             for(auto& run:atom.labelRuns)restyleText(run.font,run.face,run.size);
@@ -159,18 +169,38 @@ void editDocumentStyle(){
         }
         for(auto& object:candidate.objects)if(!candidate.isLocked(object.id)){
             if(object.kind==ObjectKind::Text){
+                if(allText){
+                    const double scale=updated.fontSize/object.fontSize;
+                    object.font=updated.labelFont;object.face=(object.face&~1)|(updated.labelFace&1);object.fontSize=updated.fontSize;
+                    for(auto& run:object.runs){run.font=updated.labelFont;run.face=(run.face&~1)|(updated.labelFace&1);run.size*=scale;}
+                    continue;
+                }
                 restyleText(object.font,object.face,object.fontSize);
                 for(auto& run:object.runs)restyleText(run.font,run.face,run.size);
             }else if(object.kind!=ObjectKind::Image)object.width*=inkScale;
         }
+        if(allText){
+            for(auto& reaction:candidate.reactions)if(!candidate.isLocked(reaction.id)){
+                reaction.fontFamily=updated.labelFont;reaction.captionFontSize=updated.fontSize;
+            }
+            for(auto& graph:candidate.plots)if(!candidate.isLocked(graph.id)){
+                graph.fontFamily=graph.legendFontFamily=updated.labelFont;
+                graph.fontFace=((graph.fontFace<0?old.labelFace:graph.fontFace)&~1)|(updated.labelFace&1);
+                graph.legendFace=((graph.legendFace<0?graph.fontFace:graph.legendFace)&~1)|(updated.labelFace&1);
+                graph.axisFontSize=graph.tickFontSize=graph.valueFontSize=graph.energyLabelFontSize=graph.stateFontSize=graph.legendFontSize=updated.fontSize;
+                graph.fixedValueFontSize=true;
+                for(auto& stage:graph.stages)stage.fontSize=updated.fontSize;
+                for(auto& state:graph.states){state.gapStyle.fontFamily=updated.labelFont;state.gapStyle.fontSize=updated.fontSize;state.gapStyle.face=((state.gapStyle.face<0?graph.fontFace:state.gapStyle.face)&~1)|(updated.labelFace&1);}
+            }
+        }
         doc=std::move(candidate);redraw();UpdateWindow(win);
         return {};
     };
-    const auto result=ui::form(win,L"문서 서식",fields,preview);
+    const auto result=ui::form(win,allText?L"전체 수정":L"문서 서식",fields,preview);
     if(!result){doc=before;redraw();return;}
     if(toNative(doc)!=toNative(before)){
         history.checkpoint(before);changed();
-        status=L"문서 서식을 적용했습니다. Ctrl+Z로 되돌릴 수 있습니다.";
+        status=allText?L"전체 텍스트 서식을 적용했습니다. Ctrl+Z로 되돌릴 수 있습니다.":L"문서 서식을 적용했습니다. Ctrl+Z로 되돌릴 수 있습니다.";
     }
 }
 }
@@ -180,6 +210,7 @@ void command(int id){
  resetElementCycle();
  cancelStageCopy();if(isolatedStructureEditing){if(id==102)id=186;if(id==109)id=187;if((id>=143&&id<=149)||id==100||id==101||id==185||id==140||id==141||id==120||id==130||id==spinMultiplicityPlotCommand||id==reactionProfilePlotCommand||id==167||id==insertBranchArrowsCommand||id==externalMechanismCommand||id==bondAnimationCommand||id==recognizeMechanismCommand)return;}std::optional<InlineTarget> colorTarget;if(id==156&&inlineEdit)colorTarget=inlineTarget;if(!finishInline(true))return;snapPlot=0;snapStart.reset();pendingEnergyGap.reset();
  if(drawingOptionCommand(id)||layerPanelCommand(id))return;
+ if(id==editAllTextCommand){editDocumentStyle(true);return;}
  if(id==thirdPartyNoticesCommand){appearance::messageBox(win,ui::wide(thirdPartyNotices).c_str(),L"오픈소스 라이선스",MB_OK|MB_ICONINFORMATION);return;}
  if(id==184){appearance::picker(win,[](){refreshAppearance();});status.clear();redraw();return;}
  if(id==156){pruneLockedSelection();textColorPalette(colorTarget);return;}

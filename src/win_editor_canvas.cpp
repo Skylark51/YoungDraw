@@ -20,7 +20,7 @@
 
 namespace yd::editor {
 namespace {
-constexpr int drawingPanelBottom=796;
+constexpr int drawingPanelBottom=830;
 int topOffset=0,leftOffset=0,rightOffset=0,topLimit=0;
 std::vector<int> favorites;
 bool favoritesLoaded=false;
@@ -259,6 +259,7 @@ void paint(HDC dc,bool reuseScene){std::vector<ui::HelpRegion> regionHelp;const 
      const auto* selected=textObject(selection.front());
      button(g,150,ui::wide(selected->font)+((selected->face&1)?L" 굵게":L"")+L" / "+ui::wide(number(selected->fontSize))+L" pt",{12,760,156,29});
  }else button(g,150,ui::wide(doc.style.labelFont)+((doc.style.labelFace&1)?L" 굵게":L"")+L" / "+ui::wide(number(doc.style.lineWidth))+L" pt",{12,760,156,29});
+ button(g,editAllTextCommand,L"전체 수정",{12,794,156,29});
 
  g.Restore(leftState);clipHits(leftHits,leftClip,0,float(-leftOffset));
  if(wh-bottom<drawingPanelBottom)text(g,L"↕ 휠",float(left-46),89,10,muted);

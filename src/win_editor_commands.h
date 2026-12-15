@@ -65,10 +65,11 @@ inline constexpr int tocFigureCommand = 289;
 inline constexpr int lockMechanismLayerCommand = 290;
 inline constexpr int selectMechanismLayerCommand = 291;
 inline constexpr int atomToolCommand = 292;
+inline constexpr int editAllTextCommand = 293;
 inline constexpr int exportPngCommand = 247;
 inline constexpr int copyPngCommand = 248;
 
-inline constexpr bool isEditorCommand(int id){return (id>=100&&id<=atomToolCommand)||(id>=301&&id<=418);}
+inline constexpr bool isEditorCommand(int id){return (id>=100&&id<=editAllTextCommand)||(id>=301&&id<=418);}
 struct SelectionFormatting {
     bool properties=false,atoms=false,text=false,arrows=false,stroke=false;
     int commonFace=7;

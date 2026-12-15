@@ -241,6 +241,7 @@ void button(Graphics& g,int id,std::wstring label,RectF r,bool active){
 
 HWND tooltip=nullptr;bool tipActive=false;RECT tipRect{};int tipCommand=0;std::wstring tipText;
 std::wstring helpText(int id){
+    if(id==editAllTextCommand)return L"전체 수정\n현재 문서 전체 텍스트의 글꼴, 굵게, 크기를 한 번에 변경합니다. Ctrl+Z로 되돌릴 수 있습니다.";
     if(id>=selectedBoldCommand&&id<=selectedStrokeThickerCommand){
         static const wchar_t* labels[]={L"선택 글자 굵게",L"선택 글자 기울임",L"선택 글자 밑줄",L"선택 글자 작게",L"선택 글자 크게",L"선택 선 가늘게",L"선택 선 굵게"};
         return std::wstring(labels[id-selectedBoldCommand])+L"\n"+

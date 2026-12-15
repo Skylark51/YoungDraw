@@ -1691,12 +1691,16 @@ void sidebarLayoutChecks(HWND hwnd){
     CLSID png={0x557cf406,0x1a04,0x11d3,{0x9a,0x73,0x00,0x00,0xf8,0x1e,0xf3,0x2e}};
     for(int panelWidth:{260,180}){
         right=panelWidth;repaint();
+        check(hit(editAllTextCommand).Y>hit(150).GetBottom()&&hit(editAllTextCommand).Width==hit(150).Width&&!helpText(editAllTextCommand).empty(),"whole-document font button sits directly below text style control");
         check(hit(110).Y==hit(112).Y&&hit(182).Y==hit(183).Y&&hit(182).Y>hit(110).Y,"sidebar keeps cleanup/storage above mechanism/graph at both widths");
         check(hit(mechanismManagerCommand).Y==hit(includeMechanismCommand).Y&&hit(120).Y==hit(recognizeMechanismCommand).Y&&hit(120).Y>hit(includeMechanismCommand).Y,"mechanism actions retain two aligned columns");
         for(int id:{110,112,182,183,mechanismManagerCommand,includeMechanismCommand,120,recognizeMechanismCommand}){
             check(hit(id).Height==78&&hit(id).Width==(panelWidth-30)/2.f&&hit(id).GetRight()<=ww-12,"enlarged sidebar cards fit within the panel");
         }
     }
+    wh=600;scrollTools({30,400},10000);repaint();
+    check(hit(editAllTextCommand).Height==29&&hit(editAllTextCommand).GetBottom()<=wh-bottom,"whole-document font button remains reachable by scrolling in a small window");
+    wh=1040;scrollTools({30,400},-10000);repaint();
     check(snapshot.Save(L"right-sidebar-narrow.png",&png,nullptr)==Ok,"render narrow sidebar");
     right=260;repaint();
     check(snapshot.Save(L"right-sidebar-mechanism.png",&png,nullptr)==Ok,"render mechanism sidebar");

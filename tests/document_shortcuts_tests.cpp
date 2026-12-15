@@ -21,6 +21,17 @@ static void shortcut(HWND hwnd,WPARAM key,bool shift=false,bool alt=false){
 }
 static int closeAnswer=IDNO;
 static bool textFormSeen=false,textFormCancel=false;
+static bool allTextFormSeen=false,allTextFormCancel=false;
+static void CALLBACK editAllTextForm(HWND owner,UINT,UINT_PTR timer,DWORD){
+    auto dialog=GetLastActivePopup(owner);wchar_t title[80]{};GetWindowTextW(dialog,title,80);
+    if(std::wstring(title)!=L"전체 수정")return;
+    KillTimer(owner,timer);allTextFormSeen=GetDlgItem(dialog,103)==nullptr;
+    SetDlgItemTextW(dialog,100,L"Times New Roman");
+    SendDlgItemMessageW(dialog,101,CB_SETCURSEL,0,0);
+    SendMessageW(dialog,WM_COMMAND,MAKEWPARAM(101,CBN_SELCHANGE),(LPARAM)GetDlgItem(dialog,101));
+    SetDlgItemTextW(dialog,102,L"24");
+    PostMessageW(dialog,WM_COMMAND,allTextFormCancel?IDCANCEL:IDOK,0);
+}
 static void CALLBACK editTextForm(HWND owner,UINT,UINT_PTR timer,DWORD){
     auto dialog=GetLastActivePopup(owner);wchar_t title[80]{};GetWindowTextW(dialog,title,80);
     if(std::wstring(title)!=L"선택한 텍스트 서식")return;
@@ -81,6 +92,26 @@ int main(){
             shortcut(inlineEdit,'L');finishInline(false);check(toNative(doc)==formatted,"Escape restores text format and alignment");
             selection={text.id};shortcut(hwnd,'R');check(textObject(text.id)->textAlignment==2,"selected text accepts Ctrl+R");
             check(history.undo(doc)&&toNative(doc)==formatted,"selected text alignment has undo");
+            auto graph=coordinateDemo().plots.front();graph.id=doc.nextId++;graph.fontFamily="Courier New";graph.fontFace=1;
+            for(auto& state:graph.states){state.above.clear();state.below.clear();}doc.plots.push_back(graph);
+            auto mechanism=mechanismDemo();doc.append(mechanism,{700,0});
+            doc.atom(a)->labelFont="Courier New";doc.atom(a)->labelSize=18;doc.atom(a)->labelFace=1;
+            const auto beforeAll=toNative(doc);const auto selected=selection;
+            tool=Text;beginInline(InlineTarget{text.id,0,-1,text.points[0],24},text.points[0]);
+            SetTimer(hwnd,992,10,editAllTextForm);SendMessageW(hwnd,WM_COMMAND,editAllTextCommand,0);KillTimer(hwnd,992);
+            check(!inlineEdit,"whole-document command commits active text before applying global format");
+            check(allTextFormSeen,"whole-document command opens separate three-field font dialog");
+            for(const auto& object:doc.objects)if(object.kind==ObjectKind::Text)check(object.font=="Times New Roman"&&object.fontSize==24&&!(object.face&1),"whole-document font applies beyond selected text");
+            check(doc.atom(a)->labelFont=="Times New Roman"&&doc.atom(a)->labelSize==24&&!(doc.atom(a)->labelFace.value()&1),"whole-document font updates explicit atom label overrides");
+            for(const auto& reaction:doc.reactions)check(reaction.fontFamily=="Times New Roman"&&reaction.captionFontSize==24,"whole-document font updates mechanism captions");
+            check(doc.plots[0].fontFamily=="Times New Roman"&&doc.plots[0].legendFontFamily=="Times New Roman"&&doc.plots[0].axisFontSize==24&&doc.plots[0].fontFace==0,"whole-document font updates graph text and legend");
+            check(doc.style.lineWidth==style.lineWidth&&doc.bonds[0].lineWidth==std::nullopt&&selection==selected,"whole-document text format preserves bond ink and selection");
+            const auto afterAll=toNative(doc);
+            check(fromNative(afterAll).style.fontSize==24&&fromCdxml(toCdxml(doc)).plots[0].fontFamily=="Times New Roman","whole-document text format survives save");
+            check(history.undo(doc)&&toNative(doc)==beforeAll,"whole-document text format has one undo checkpoint");
+            check(history.redo(doc)&&toNative(doc)==afterAll,"whole-document text format supports redo");
+            history.undo(doc);allTextFormCancel=true;SetTimer(hwnd,992,10,editAllTextForm);command(editAllTextCommand);KillTimer(hwnd,992);allTextFormCancel=false;
+            check(toNative(doc)==beforeAll,"cancel restores whole-document font preview");
             doc={};history.clear();selection.clear();dirty=false;tool=Select;
         }
         const auto initial=toNative(doc);
