@@ -828,7 +828,28 @@ CleanupReport cleanSelectedStructure(Document& d,const std::vector<int>& selecti
     d=std::move(candidate);return report;
 }
 Document chairTemplate(){Document d;std::vector<Vec> points={{-45,-24},{-25,6},{20,6},{45,24},{25,-6},{-20,-6}};for(auto p:points){int id=d.addAtom(p);d.atom(id)->protect=true;}for(size_t i=0;i<points.size();i++)d.addBond(d.atoms[i].id,d.atoms[(i+1)%points.size()].id,i==1?BondKind::Bold:BondKind::Single);std::vector<double> lengths;Vec center;for(auto& a:d.atoms)center=center+a.p;center=center*(1./d.atoms.size());for(auto& b:d.bonds)lengths.push_back((d.atom(b.a)->p-d.atom(b.b)->p).length());std::sort(lengths.begin(),lengths.end());double scale=d.style.bondLength/lengths[lengths.size()/2];for(auto& a:d.atoms)a.p=center+(a.p-center)*scale;return d;}
-Document mechanismDemo(){Document d;Reaction r;r.id=d.nextId++;r.p={65,80};r.slots={{"Reactant",{}},{"Intermediate",{}},{"Product",{}}};r.above={"Nucleophilic attack","C–O bond cleavage"};r.below={"37.2","17.7"};d.reactions.push_back(r);fillSlot(d,demo(),r.id,0);Document b=demo();b.atom(b.atoms.back().id)->element=8;fillSlot(d,b,r.id,1);fillSlot(d,demo(),r.id,2);optimizeMechanism(d,{r.id});return d;}
+Document mechanismDemo(){
+    Document d;Reaction r;r.id=d.nextId++;r.p={65,80};
+    r.slots={{"Reactant",{}},{"Intermediate",{}},{"Product",{}}};
+    r.above={"Nucleophilic attack","C–O bond cleavage"};r.below={"37.2","17.7"};
+    d.reactions.push_back(r);
+    // Hydroxide addition to methyl acetate, followed by collapse before proton transfer.
+    for(int step=0;step<3;++step){
+        Document m;
+        const int acyl=m.addAtom({0,0}),methyl=m.addAtom({-26,15});
+        const int carbonyl=m.addAtom({0,-30},8),alkoxy=m.addAtom({step==2?68.:26.,15},8);
+        const int methoxy=m.addAtom({step==2?94.:52.,0}),hydroxyl=m.addAtom({step==0?-78.:0.,30},8);
+        m.addBond(acyl,methyl);
+        m.addBond(acyl,carbonyl,step==1?BondKind::Single:BondKind::Double);
+        m.addBond(alkoxy,methoxy);
+        if(step!=2)m.addBond(acyl,alkoxy);
+        if(step!=0)m.addBond(acyl,hydroxyl);
+        m.atom(hydroxyl)->explicitH=1;
+        m.atom(step==0?hydroxyl:step==1?carbonyl:alkoxy)->charge=-1;
+        fillSlot(d,m,r.id,step);
+    }
+    optimizeMechanism(d,{r.id});return d;
+}
 // Editable, intentionally generic hydrogenation cycle: no metal, ligand or
 // energetic assignment is implied by these illustrative intermediates.
 Document catalyticCycleDemo(){
@@ -875,7 +896,7 @@ Document mechanismGuide(){
         auto bounds=makeScene(sample).bounds;sample.translate(sample.allIds(),{45-bounds.x,y-bounds.y});
         guide.append(sample);y+=bounds.h+76;
     };
-    panel("1 · 직선형 메커니즘", "단계의 아래 +로 앞쪽 반응에서도 분기할 수 있습니다. TS 연결 선택 → 중간체 삽입으로 단계를 넣습니다.\n그림 영역 더블클릭 → 구조 그리기 · 붙여넣기 / 파일 넣기: 구조 입력\n화살표 클릭 → Del: 연결 삭제 · 그림 영역 클릭 → Del: 단계 제거 · Ctrl+Z: 되돌리기",mechanismDemo());
+    panel("1 · 직선형 메커니즘 (에너지는 연습용 가상값)", "단계의 아래 +로 앞쪽 반응에서도 분기할 수 있습니다. TS 연결 선택 → 중간체 삽입으로 단계를 넣습니다.\n그림 영역 더블클릭 → 구조 그리기 · 붙여넣기 / 파일 넣기: 구조 입력\n화살표 클릭 → Del: 연결 삭제 · 그림 영역 클릭 → Del: 단계 제거 · Ctrl+Z: 되돌리기",mechanismDemo());
     panel("2 · 촉매 순환", "그림 영역 선택 → 분기 추가: 원 밖으로 새 경로를 만듭니다. 이름·에너지는 F2로 수정합니다.\n마지막 → 처음 연결을 끄면 열린 원형 경로가 됩니다. 화살표 클릭 → 모양: 선택한 연결만 평형으로 변경",catalyticCycleDemo());
     for(auto layout:{MechanismTemplate::FeedIntoCycle,MechanismTemplate::SplitAndMerge}){
         Document sample;auto r=mechanismTemplate(layout);r.id=sample.nextId++;r.p={0,0};sample.reactions.push_back(r);

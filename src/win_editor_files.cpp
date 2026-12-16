@@ -23,6 +23,7 @@ std::optional<std::wstring> fileDialog(bool save,int type,std::wstring initial){
             // Explicit destinations still take precedence; otherwise keep exports beside the document.
             if(!initial.empty())suggested=suggested.filename();
         }
+        if(type==7)suggested=suggested.parent_path()/(suggested.stem().wstring()+L"-공유");
         suggested.replace_extension(std::wstring(L".")+extension);
         wcscpy_s(path,suggested.c_str());
     }
@@ -30,7 +31,7 @@ std::optional<std::wstring> fileDialog(bool save,int type,std::wstring initial){
     f.lStructSize=sizeof(f);f.hwndOwner=win;f.lpstrFile=path;f.nMaxFile=32768;
     f.lpstrFilter=type==6?L"TIFF 이미지\0*.tif;*.tiff\0\0":type==5?L"PNG 이미지 (투명 배경)\0*.png\0\0":type==1?L"SVG 벡터 그림\0*.svg\0\0":(type==2||save)?L"ChemDraw / YoungDraw CDXML\0*.cdxml\0\0":type==4?L"구조 / 이미지\0*.ydraw;*.cdxml;*.gif;*.png;*.jpg;*.jpeg\0\0":type==3?L"이미지 (GIF, PNG, JPEG)\0*.gif;*.png;*.jpg;*.jpeg\0\0":L"YoungDraw / ChemDraw XML\0*.ydraw;*.cdxml\0YoungDraw 문서\0*.ydraw\0ChemDraw XML\0*.cdxml\0\0";
     f.lpstrDefExt=extension;
-    if(save)f.lpstrTitle=type==6?L"TIFF 내보내기":type==5?L"PNG 내보내기":type==1?L"SVG 내보내기":type==2?L"CDXML 내보내기":L"문서 저장";
+    if(save)f.lpstrTitle=type==7?L"외부 공유용 CDXML":type==6?L"TIFF 내보내기":type==5?L"PNG 내보내기":type==1?L"SVG 내보내기":type==2?L"CDXML 내보내기":L"문서 저장";
     f.lpstrInitialDir=initial.empty()?nullptr:initial.c_str();
     f.Flags=OFN_EXPLORER|OFN_NOCHANGEDIR|OFN_PATHMUSTEXIST|(save?OFN_OVERWRITEPROMPT:OFN_FILEMUSTEXIST);
     if(save?appearance::saveFileDialog(f):appearance::openFileDialog(f))return std::wstring(path);

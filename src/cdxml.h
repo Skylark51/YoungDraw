@@ -6,6 +6,7 @@ Document fromCdxml(const std::string& xml);
 // Reads ChemDraw's binary clipboard representation without a ChemDraw dependency.
 Document fromCdx(const std::string& bytes);
 std::string toCdxml(const Document& doc);
+std::string toSharedCdxml(const Document& doc);
 std::string toNative(const Document& doc);
 Document fromNative(const std::string& xml);
 }

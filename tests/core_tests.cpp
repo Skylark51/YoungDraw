@@ -29,7 +29,12 @@ int main(){try{
     revised.referenceState="missing";bool rejected=false;try{linkedEnergyData(p,revised);}catch(...){rejected=true;}check(rejected,"missing reference is rejected");
     for(const std::string bad:{"State,A,A\nR,0,1\nP,2,3","State,A\nR,0\nR,1","State,A\nR,nan\nP,1","State,A\nR,0,1\nP,1,2"}){rejected=false;try{readEnergySourceTable(bad);}catch(...){rejected=true;}check(rejected,"malformed source table is rejected without a partial update");}
     check(readEnergySourceTable("State\t\"Path, one\"\nR\t0\nP\t1\n")[0][1]=="Path, one","quoted TSV source headers preserve path names");
-    original.plots.front()=linked;const auto independent=figureTemplate(original);check(independent.plots.front().source->path.empty()&&!original.plots.front().source->path.empty()&&independent.plots.front().source->table==source.table,"Figure template retains numeric provenance and detaches external refresh");
+    original.plots.front()=linked;
+    const auto shared=toSharedCdxml(original);
+    check(shared.find("YoungDraw.State")==std::string::npos&&shared.find("energies.csv")==std::string::npos&&
+          shared.find("sourceTable")==std::string::npos&&shared.find("-99.98")==std::string::npos,"shared CDXML omits source data");
+    check(!fromCdxml(shared).objects.empty()&&original.plots.front().source->table==source.table,"share visible plot without touching linked document");
+    const auto independent=figureTemplate(original);check(independent.plots.front().source->path.empty()&&!original.plots.front().source->path.empty()&&independent.plots.front().source->table==source.table,"Figure template retains numeric provenance and detaches external refresh");
     original=tocFigure(original,240,120);auto output=makeScene(original);check(std::abs(output.bounds.w/output.bounds.h-2)<1e-12,"TOC output preserves the chosen aspect without moving scientific coordinates");
     auto svg=toSvg(output);check(svg.find("width=\"240.0000pt\" height=\"120.0000pt\"")!=std::string::npos,"SVG emits exact physical TOC size");
     History undo;auto snapshot=original;undo.checkpoint(original);original=styledFigure(original,{"Arial",10,.8,1});check(undo.undo(original),"Figure formatting is a complete undo transaction");

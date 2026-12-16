@@ -582,7 +582,19 @@ static void documentStyleChecks(HWND hwnd){
         doc.atom(atom)->p.x==20&&doc.atom(atom)->p.y==25,"style edits retain selection, coordinates and viewport");
     check(fromNative(toNative(doc)).style.labelFont==doc.style.labelFont&&
         fromCdxml(toCdxml(doc)).style.labelFont==doc.style.labelFont,"document font survives native and CDXML round trips");
+    const auto styled=toNative(doc);
     check(history.undo(doc)&&toNative(doc)==before,"document style changes share one undo checkpoint");
+    check(history.redo(doc)&&toNative(doc)==styled,"selection style redo restores exact labels");
+    selection={atom,other};
+    const auto mixed=selectedStyle();
+    check(mixed.fontMixed&&mixed.boldMixed&&mixed.sizeMixed,"mixed formats reported independently");
+    const auto link=doc.addBond(atom,other);
+    doc.bonds.back().lineWidth=3.25;
+    check(selectedStyle().lines&&selectedStyle().value.lineWidth==3.25,"both selected ends expose actual stroke width");
+    selection={link};
+    check(selectedStyle().lines&&!selectedStyle().labels,"bond-only selection exposes stroke only");
+    selection.clear();const auto untouched=toNative(doc);command(150);
+    check(toNative(doc)==untouched,"no selection preserves the document");
 }
 static bool photoFormSeen=false,removePhoto=false;
 static void CALLBACK drivePhotoForm(HWND owner,UINT,UINT_PTR timer,DWORD){

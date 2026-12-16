@@ -27,6 +27,36 @@
 #include "third_party_notices.h"
 
 namespace yd::editor {
+static bool selectedBond(const std::vector<int>& ids,const Bond& b){
+    return contains(ids,b.id)||(contains(ids,b.a)&&contains(ids,b.b));
+}
+SelectionStyle selectedStyle(){
+    SelectionStyle s;
+    s.value=doc.style;
+    if(selection.empty())return s;
+    const auto ids=groupedSelection(selection);
+    auto label=[&](const std::string& font,int face,double size){
+        if(s.labels){
+            s.fontMixed|=s.value.labelFont!=font;
+            s.boldMixed|=((s.value.labelFace^face)&1)!=0;
+            s.sizeMixed|=std::abs(s.value.fontSize-size)>.0001;
+        }else{
+            s.value.labelFont=font;s.value.labelFace=face;s.value.fontSize=size;s.labels=true;
+        }
+    };
+    auto line=[&](double width){
+        if(s.lines)s.widthMixed|=std::abs(s.value.lineWidth-width)>.0001;
+        else{s.value.lineWidth=width;s.lines=true;}
+    };
+    for(const auto& a:doc.atoms)if(contains(ids,a.id)&&!doc.isLocked(a.id))
+        label(a.labelFont.empty()?doc.style.labelFont:a.labelFont,a.labelFace.value_or(doc.style.labelFace),a.labelSize.value_or(doc.style.fontSize));
+    for(const auto& b:doc.bonds)if(selectedBond(ids,b)&&!doc.isLocked(b.id))line(b.lineWidth.value_or(doc.style.lineWidth));
+    for(const auto& o:doc.objects)if(contains(ids,o.id)&&!doc.isLocked(o.id)){
+        if(o.kind==ObjectKind::Text)label(o.font,o.face,o.fontSize);
+        else if(o.kind!=ObjectKind::Image&&!o.filled)line(o.width);
+    }
+    return s;
+}
 SelectionFormatting selectionFormatting(){
     SelectionFormatting result;
     if(selection.empty()){result.commonFace=0;return result;}
@@ -41,7 +71,7 @@ SelectionFormatting selectionFormatting(){
         face(atom.labelFace.value_or(doc.style.labelFace),atom.labelRuns);
     }
     for(const auto& bond:doc.bonds)if(!doc.isLocked(bond.id)&&
-        (contains(ids,bond.id)||(contains(ids,bond.a)&&contains(ids,bond.b))))result.stroke=true;
+        selectedBond(ids,bond))result.stroke=true;
     for(const auto& object:doc.objects)if(contains(ids,object.id)&&!doc.isLocked(object.id)){
         if(object.id==primary())result.properties=true;
         if(object.kind==ObjectKind::Text){result.text=true;face(object.face,object.runs);}
@@ -123,14 +153,9 @@ void editDocumentStyle(bool allText=false){
     if(!allText&&tool==Text&&selection.size()==1&&textObject(selection.front())){editSelectedTextStyle();return;}
     const Document before=doc;
     const auto ids=groupedSelection(selection);
-    if(!allText&&ids.empty())return;
-    auto old=before.style;
-    if(!allText)for(const auto& atom:before.atoms)if(contains(ids,atom.id)){
-        if(!atom.labelFont.empty())old.labelFont=atom.labelFont;
-        old.labelFace=atom.labelFace.value_or(old.labelFace);
-        old.fontSize=atom.labelSize.value_or(old.fontSize);
-        break;
-    }
+    const auto summary=allText?SelectionStyle{}:selectedStyle();
+    if(!allText&&!summary.labels&&!summary.lines){status=L"서식을 바꿀 원자, 텍스트 또는 선을 선택하세요.";redraw();return;}
+    const auto old=allText?before.style:summary.value;
     const double maxFontSize=allText&&!before.plots.empty()?72:144;
     auto fields=std::vector<ui::Field>{
         {L"글꼴",old.labelFont,false,ui::fontFamilies(win),false,4,false,true},
@@ -138,57 +163,57 @@ void editDocumentStyle(bool allText=false){
         ui::numericField(L"글자 크기 (pt)\n휠 또는 ↑ / ↓ 키",old.fontSize,4,maxFontSize,1),
         ui::numericField(L"선 굵기 (pt)\n휠 또는 ↑ / ↓ 키",old.lineWidth,.1,30,.1)
     };
-    if(allText)fields.pop_back();
+    const bool labels=allText||summary.labels;
+    const bool lines=!allText&&summary.lines;
+    if(summary.fontMixed)fields[0].value="혼합";
+    if(summary.boldMixed){fields[1].choices.push_back(L"혼합");fields[1].value="2";}
+    if(summary.sizeMixed){fields[2].label=L"글자 크기 (pt) · 혼합";fields[2].value="";}
+    if(summary.widthMixed){fields[3].label=L"선 굵기 (pt) · 혼합";fields[3].value="";}
+    if(!lines)fields.pop_back();
+    if(!labels)fields.erase(fields.begin(),fields.begin()+3);
     auto preview=[&](const std::vector<std::string>& values)->std::wstring{
-        const auto family=ui::wide(values[0]);
-        FontFamily font(family.c_str());
-        if(family.empty()||font.GetLastStatus()!=Ok)return L"설치된 글꼴을 선택하세요.";
         Style updated=old;
-        updated.labelFont=values[0];
-        updated.labelFace=(old.labelFace&~1)|(values[1]=="1"?1:0);
-        updated.fontSize=values[2]==number(old.fontSize)?old.fontSize:numeric(values[2],4,maxFontSize);
-        if(!allText)updated.lineWidth=values[3]==number(old.lineWidth)?old.lineWidth:numeric(values[3],.1,30);
-        const double textScale=updated.fontSize/old.fontSize;
-        const double inkScale=updated.lineWidth/old.lineWidth;
-        updated.boldWidth=old.boldWidth*inkScale;
+        const bool setFont=labels&&values[0]!="혼합"&&(allText||summary.fontMixed||values[0]!=old.labelFont);
+        const bool setBold=labels&&values[1]!="2"&&(allText||summary.boldMixed||(values[1]=="1")!=bool(old.labelFace&1));
+        const bool setSize=labels&&!values[2].empty()&&(allText||summary.sizeMixed||values[2]!=number(old.fontSize));
+        const bool setLine=lines&&!values.back().empty()&&(summary.widthMixed||values.back()!=number(old.lineWidth));
+        if(setFont){
+            const auto family=ui::wide(values[0]);FontFamily font(family.c_str());
+            if(family.empty()||font.GetLastStatus()!=Ok)return L"설치된 글꼴을 선택하세요.";
+            updated.labelFont=values[0];
+        }
+        if(setBold)updated.labelFace=(old.labelFace&~1)|(values[1]=="1"?1:0);
+        if(setSize)updated.fontSize=numeric(values[2],4,maxFontSize);
+        if(setLine)updated.lineWidth=numeric(values.back(),.1,30);
         auto candidate=before;
         if(allText)candidate.style=updated;
-        auto restyleText=[&](std::string& name,int& face,double& size){
-            if(updated.labelFont!=old.labelFont)name=updated.labelFont;
-            if(updated.labelFace!=old.labelFace)face=(face&~1)|(updated.labelFace&1);
-            size*=textScale;
-        };
-        for(auto& atom:candidate.atoms)if(!candidate.isLocked(atom.id)){
-            if(allText){
-                const double size=updated.fontSize/std::max(.01,atom.drawingScale);
-                const double scale=size/atom.labelSize.value_or(old.fontSize);
-                atom.labelSize=size;atom.labelFont=updated.labelFont;
-                atom.labelFace=(atom.labelFace.value_or(old.labelFace)&~1)|(updated.labelFace&1);
-                for(auto& run:atom.labelRuns){run.font=updated.labelFont;run.face=(run.face&~1)|(updated.labelFace&1);run.size*=scale;}
-                continue;
+        auto restyle=[&](auto& runs,double oldSize,double next){
+            for(auto& run:runs){
+                if(setFont)run.font=updated.labelFont;
+                if(setBold)run.face=(run.face&~1)|(updated.labelFace&1);
+                if(setSize&&oldSize>0)run.size*=next/oldSize;
             }
-            if(!contains(ids,atom.id))continue;
-            if(updated.labelFont!=old.labelFont)atom.labelFont=updated.labelFont;
-            if(textScale!=1)atom.labelSize=atom.labelSize.value_or(before.style.fontSize)*textScale;
-            if(updated.labelFace!=old.labelFace)atom.labelFace=(atom.labelFace.value_or(before.style.labelFace)&~1)|(updated.labelFace&1);
-            for(auto& run:atom.labelRuns)restyleText(run.font,run.face,run.size);
+        };
+        for(auto& atom:candidate.atoms)if((allText||contains(ids,atom.id))&&!candidate.isLocked(atom.id)){
+            const double oldSize=atom.labelSize.value_or(before.style.fontSize);
+            if(setSize)atom.labelSize=updated.fontSize/(allText?std::max(.01,atom.drawingScale):1.);
+            if(setFont)atom.labelFont=updated.labelFont;
+            if(setBold)atom.labelFace=(atom.labelFace.value_or(before.style.labelFace)&~1)|(updated.labelFace&1);
+            restyle(atom.labelRuns,oldSize,atom.labelSize.value_or(oldSize));
         }
-        for(auto& bond:candidate.bonds)if(!candidate.isLocked(bond.id)){
-            if(inkScale==1||!contains(ids,bond.id))continue;
+        if(setLine)for(auto& bond:candidate.bonds)if(selectedBond(ids,bond)&&!candidate.isLocked(bond.id)){
+            const double ratio=updated.lineWidth/std::max(.01,bond.lineWidth.value_or(before.style.lineWidth));
             bond.lineWidth=updated.lineWidth;
-            bond.boldWidth=updated.boldWidth;
+            bond.boldWidth=bond.boldWidth.value_or(before.style.boldWidth)*ratio;
         }
         for(auto& object:candidate.objects)if((allText||contains(ids,object.id))&&!candidate.isLocked(object.id)){
             if(object.kind==ObjectKind::Text){
-                if(allText){
-                    const double scale=updated.fontSize/object.fontSize;
-                    object.font=updated.labelFont;object.face=(object.face&~1)|(updated.labelFace&1);object.fontSize=updated.fontSize;
-                    for(auto& run:object.runs){run.font=updated.labelFont;run.face=(run.face&~1)|(updated.labelFace&1);run.size*=scale;}
-                    continue;
-                }
-                restyleText(object.font,object.face,object.fontSize);
-                for(auto& run:object.runs)restyleText(run.font,run.face,run.size);
-            }else if(object.kind!=ObjectKind::Image)object.width*=inkScale;
+                const double oldSize=object.fontSize;
+                if(setFont)object.font=updated.labelFont;
+                if(setBold)object.face=(object.face&~1)|(updated.labelFace&1);
+                if(setSize)object.fontSize=updated.fontSize;
+                restyle(object.runs,oldSize,object.fontSize);
+            }else if(setLine&&object.kind!=ObjectKind::Image&&!object.filled)object.width=updated.lineWidth;
         }
         if(allText){
             for(auto& reaction:candidate.reactions)if(!candidate.isLocked(reaction.id)){
@@ -221,6 +246,31 @@ void command(int id){
  resetElementCycle();
  cancelStageCopy();if(isolatedStructureEditing){if(id==102)id=186;if(id==109)id=187;if((id>=143&&id<=149)||id==100||id==101||id==185||id==140||id==141||id==120||id==130||id==spinMultiplicityPlotCommand||id==reactionProfilePlotCommand||id==167||id==insertBranchArrowsCommand||id==externalMechanismCommand||id==bondAnimationCommand||id==recognizeMechanismCommand)return;}std::optional<InlineTarget> colorTarget;if(id==156&&inlineEdit)colorTarget=inlineTarget;if(!finishInline(true))return;snapPlot=0;snapStart.reset();pendingEnergyGap.reset();
  if(drawingOptionCommand(id)||layerPanelCommand(id))return;
+ if(id==sharedCdxmlCommand){
+    std::wstring info=L"현재 그림만 새 CDXML로 내보냅니다.\n연결된 에너지 원본 표, 경로, 원본 XML과 YoungDraw 편집 정보를 제외합니다.\n그래프와 반응 단계는 일반 그림 요소로 바뀝니다. 화면의 글자와 이미지는 포함됩니다.";
+    if(!doc.importWarnings.empty())info+=L"\n\n주의: 추가 페이지나 표시되지 않은 요소가 빠질 수 있습니다. 공유 전에 결과를 확인하세요.";
+    if(appearance::messageBox(win,info.c_str(),L"외부 공유용 CDXML",MB_OKCANCEL|MB_ICONINFORMATION)!=IDOK)return;
+    if(auto path=fileDialog(true,7)){
+        if(!filePath.empty()&&(_wcsicmp(path->c_str(),filePath.c_str())==0||
+            (fs::exists(filePath)&&fs::exists(*path)&&fs::equivalent(*path,filePath))))
+            throw std::runtime_error("공유용 파일은 원본과 다른 이름으로 저장하세요.");
+        writeFile(*path,toSharedCdxml(doc));
+        status=L"외부 공유용 CDXML 저장 완료 · 현재 작업 문서는 그대로 유지됩니다.";redraw();
+    }
+    return;
+ }
+ if(id==quickGuideCommand){
+    auto topic=ui::form(win,L"YoungDraw 0.5 · 처음 사용하기",{
+        {L"연습할 작업","0",false,{L"분자 그리기와 서식",L"반응 메커니즘",L"에너지 그래프",L"저장과 외부 공유"}}});
+    if(!topic)return;
+    static const wchar_t* guides[]={
+        L"1. 왼쪽에서 고리를 고르고 빈 캔버스를 클릭하세요.\n2. Esc로 선택 도구로 돌아와 구조를 드래그해 선택하세요.\n3. 왼쪽 선택 서식에서 굵게를 바꾸세요. 전체 수정은 문서 전체에 적용됩니다.\n4. Ctrl+Z로 되돌려 보세요.",
+        L"1. 오른쪽 메커니즘에서 새 작성을 누르세요.\n2. 단계 안을 두 번 클릭해 구조를 넣으세요.\n3. 관리에서 단계와 화살표를 조정하세요.\n기존 그림을 단계로 옮길 때는 편입을 사용하세요.",
+        L"1. 오른쪽 그래프에서 새 작성을 누르세요.\n2. 데이터 표에서 상태 이름과 에너지를 입력하세요.\n3. 기준 상태, 단위, ΔE 또는 ΔG를 확인하세요.\n4. 그래프를 선택하고 관리에서 축과 범례를 조정하세요.",
+        L"1. Ctrl+S로 작업 문서를 보관하세요. 연결한 원본 표와 경로도 저장됩니다.\n2. 공동연구자에게는 외부 공유용 CDXML을 별도 이름으로 저장하세요.\n3. 다시 열어 결합·전하와 그림을 대조하세요. 논문에는 SVG 또는 PNG를 사용하세요."};
+    appearance::messageBox(win,guides[std::stoi(topic->at(0))],L"따라 하기",MB_OK|MB_ICONINFORMATION);
+    return;
+ }
  if(id==editAllTextCommand){editDocumentStyle(true);return;}
  if(id==thirdPartyNoticesCommand){appearance::messageBox(win,ui::wide(thirdPartyNotices).c_str(),L"오픈소스 라이선스",MB_OK|MB_ICONINFORMATION);return;}
  if(id==184){appearance::picker(win,[](){refreshAppearance();});status.clear();redraw();return;}

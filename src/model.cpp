@@ -235,7 +235,25 @@ int delocalizeBonds(Document& d,const std::vector<int>& selection){
     std::set<int> ids(selection.begin(),selection.end());int count=0;
     for(auto& b:d.bonds)if(ids.count(b.id)||(ids.count(b.a)&&ids.count(b.b))){b.kind=BondKind::Aromatic;b.doubleSide=0;b.customOrder.clear();b.customDisplay.clear();count++;}return count;
 }
-void History::checkpoint(const Document& d){if(undo_.size()>=100)undo_.erase(undo_.begin());undo_.push_back(d);redo_.clear();}
+void History::checkpoint(const Document& d){
+    // Keep at least one undo step even for a single oversized drawing.
+    constexpr size_t payloadLimit=256u*1024u*1024u;
+    auto payload=[](const Document& item){
+        size_t bytes=item.sourceXml.size()+item.atoms.size()*sizeof(Atom)+item.bonds.size()*sizeof(Bond);
+        for(const auto& obj:item.objects)bytes+=sizeof(Object)+obj.imageHex.size()+obj.text.size();
+        for(const auto& graph:item.plots)if(graph.source)bytes+=graph.source->table.size();
+        return bytes;
+    };
+    size_t bytes=payload(d),keep=0;
+    for(auto it=undo_.rbegin();it!=undo_.rend()&&keep<99;++it){
+        bytes+=payload(*it);
+        if(bytes>payloadLimit)break;
+        ++keep;
+    }
+    undo_.erase(undo_.begin(),undo_.end()-keep);
+    undo_.push_back(d);
+    redo_.clear();
+}
 bool History::undo(Document& d){if(undo_.empty())return false;redo_.push_back(d);d=std::move(undo_.back());undo_.pop_back();return true;}
 bool History::redo(Document& d){if(redo_.empty())return false;undo_.push_back(d);d=std::move(redo_.back());redo_.pop_back();return true;}
 Document demo(){

@@ -119,7 +119,7 @@ bool scrollTools(Vec at,int delta){
     int* offset=nullptr,limit=0;
     if(at.y<89){offset=&topOffset;limit=topLimit;}
     else if(at.x<left){offset=&leftOffset;limit=std::max(0,drawingPanelBottom-(wh-bottom));}
-    else if(at.x>=ww-right){offset=&rightOffset;limit=std::max(0,(showLayers?737:570)-(wh-bottom));}
+    else if(at.x>=ww-right){offset=&rightOffset;limit=std::max(0,(showLayers?737:668)-(wh-bottom));}
     if(!offset)return false;
     *offset=std::clamp(*offset+delta,0,limit);
     hideTooltip();repaintOnly();return true;
@@ -255,10 +255,12 @@ void paint(HDC dc,bool reuseScene){std::vector<ui::HelpRegion> regionHelp;const 
      else if(h.id>=200&&h.id<=218)shown=h.id-200;
  }
  text(g,shown==Ring6?std::wstring(ringTemplateName())+L" · 클릭: 배치":toolNames[size_t(shown)],12,738,10,muted);
- if(tool==Text&&selection.size()==1&&textObject(selection.front())){
-     const auto* selected=textObject(selection.front());
-     button(g,150,ui::wide(selected->font)+((selected->face&1)?L" 굵게":L"")+L" / "+ui::wide(number(selected->fontSize))+L" pt",{12,760,156,29});
- }else button(g,150,ui::wide(doc.style.labelFont)+((doc.style.labelFace&1)?L" 굵게":L"")+L" / "+ui::wide(number(doc.style.lineWidth))+L" pt",{12,760,156,29});
+ const auto summary=selectedStyle();
+ std::wstring caption=L"선택 서식 · 선택 필요";
+ if(summary.labels)caption=summary.fontMixed||summary.boldMixed||summary.sizeMixed?L"선택 서식 · 혼합":
+     ui::wide(summary.value.labelFont)+((summary.value.labelFace&1)?L" 굵게":L"")+L" / "+ui::wide(number(summary.value.fontSize))+L" pt";
+ else if(summary.lines)caption=summary.widthMixed?L"선 굵기 혼합":L"선 "+ui::wide(number(summary.value.lineWidth))+L" pt";
+ button(g,150,caption,{12,760,156,29});
  button(g,editAllTextCommand,L"전체 수정",{12,794,156,29});
 
  g.Restore(leftState);clipHits(leftHits,leftClip,0,float(-leftOffset));
@@ -368,7 +370,7 @@ void paint(HDC dc,bool reuseScene){std::vector<ui::HelpRegion> regionHelp;const 
  }
  if(auto* hovered=doc.atom(hoverAtom)){Vec p=screen(hovered->p);Pen pen(accent,1);const float radius=float(isBenzeneTool()?benzenePickRadius:atomPickRadius);g.DrawRectangle(&pen,float(p.x)-radius,float(p.y)-radius,radius*2,radius*2);}if(boxing){Pen p(accent,1);p.SetDashStyle(DashStyleDash);g.DrawRectangle(&p,float(std::min(down.x,mouse.x)),float(std::min(down.y,mouse.y)),float(std::abs(down.x-mouse.x)),float(std::abs(down.y-mouse.y)));}if(drawing){if(tool==Orbital){auto transform=g.Save();g.TranslateTransform(float(origin.x),float(origin.y));g.ScaleTransform(float(zoom),float(zoom));render(g,makeScene(draftOrbital(mouse),measure),false,true);g.Restore(transform);}else if(tool==Arrow||tool==Curve||tool==Fishhook||tool==Straight||tool==Resonance||tool==Interaction){Document preview=doc;preview.objects.push_back(draftArrow(mouse));auto all=makeScene(preview,measure);Scene arrow;for(auto& item:all.items)if(item.owner==-1)arrow.items.push_back(item);auto transform=g.Save();g.TranslateTransform(float(origin.x),float(origin.y));g.ScaleTransform(float(zoom),float(zoom));render(g,arrow,false,true);g.Restore(transform);}else{Pen p(accent,1.5);p.SetDashStyle(DashStyleDash);const auto begin=startAtom?screen(doc.atom(startAtom)->p):down,end=screen(endpoint(mouse));g.DrawLine(&p,float(begin.x),float(begin.y),float(end.x),float(end.y));}}g.Restore(state);
  float rx=float(ww-right);fill(g,{rx,float(top),float(right),float(wh-top-bottom)},palette.panel);const RectF rightClip(rx,89,float(right),float(std::max(0,wh-bottom-89)));
- rightOffset=std::min(rightOffset,std::max(0,(showLayers?737:570)-(wh-bottom)));
+ rightOffset=std::min(rightOffset,std::max(0,(showLayers?737:668)-(wh-bottom)));
  const auto rightHits=hits.size();auto rightState=g.Save();g.SetClip(rightClip);g.TranslateTransform(0,float(-rightOffset));
  button(g,175,L"도구",{rx+12,91,float((right-30)/2),28},!showLayers);button(g,176,L"레이어",{rx+18+(right-30)/2,91,float((right-30)/2),28},showLayers);
  if(showLayers){
@@ -400,9 +402,28 @@ void paint(HDC dc,bool reuseScene){std::vector<ui::HelpRegion> regionHelp;const 
         y=grid(y,{{mechanismManagerCommand,L"관리"},{includeMechanismCommand,L"편입"},{120,L"새 작성"},{recognizeMechanismCommand,L"인식"}});
     }
 
+    y=std::max(y+6.f,476.f);
+    rule(g,rx+12,y,rx+float(right-12),y,border);
+    text(g,L"선택 속성",rx+12,y+10,12,ink);
+    if(summary.labels||summary.lines){
+        if(summary.labels){
+            auto family=ui::wide(summary.value.labelFont);
+            if(family.size()>14)family=family.substr(0,13)+L"…";
+            text(g,summary.fontMixed?L"글꼴 혼합":family,rx+12,y+34,11,ink);
+            text(g,(summary.sizeMixed?std::wstring(L"크기 혼합"):ui::wide(number(summary.value.fontSize))+L" pt")+
+                (summary.boldMixed?L" · 굵기 혼합":(summary.value.labelFace&1)?L" · 굵게":L" · 보통"),rx+12,y+54,11,muted);
+        }
+        if(summary.lines)text(g,summary.widthMixed?L"선 굵기 혼합":L"선 "+ui::wide(number(summary.value.lineWidth))+L" pt",rx+12,y+74,11,muted);
+        text(g,L"왼쪽 서식에서 편집",rx+12,y+96,11,muted);
+    }else{
+        text(g,L"구조나 글자를 선택하면",rx+12,y+34,11,muted);
+        text(g,L"서식이 표시됩니다.",rx+12,y+54,11,muted);
+    }
+    button(g,quickGuideCommand,L"처음 사용하기",{rx+12,y+121,float(right-24),30});
+
  }
  g.Restore(rightState);clipHits(rightHits,rightClip,0,float(-rightOffset));
- if(wh-bottom<(showLayers?737:570))text(g,L"↕ 휠",rx+float(right-44),91,10,muted);
+ if(wh-bottom<(showLayers?737:668))text(g,L"↕ 휠",rx+float(right-44),91,10,muted);
  fill(g,{0,float(wh-bottom),float(ww),float(bottom)},palette.chrome);rule(g,0,float(wh-bottom),float(ww),float(wh-bottom),border);text(g,status,14,float(wh-bottom+9),11,muted);Graphics out(dc);presentBuffer(out,*paintBuffer);ui::setRegionHelp(win,regionHelp);}
 
 } // namespace yd::editor

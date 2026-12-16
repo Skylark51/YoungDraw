@@ -74,8 +74,24 @@ void startRecovery(){
         const auto root=projects::root().parent_path()/L"Recovery";
         recoverySession=std::make_unique<recovery::Session>(root);
         for(const auto& entry:recovery::abandoned(root)){
-            if(appearance::messageBox(win,L"이전 실행에서 저장하지 못한 문서가 있습니다. 원본을 유지하고 새 탭으로 복구하시겠습니까?",L"문서 복구",MB_YESNO|MB_ICONQUESTION)!=IDYES)continue;
+            WIN32_FILE_ATTRIBUTE_DATA data{};
+            std::wstring when;
+            if(GetFileAttributesExW(entry.file.c_str(),GetFileExInfoStandard,&data)){
+                FILETIME local{};SYSTEMTIME stamp{};
+                if(FileTimeToLocalFileTime(&data.ftLastWriteTime,&local)&&FileTimeToSystemTime(&local,&stamp)){
+                    wchar_t timeText[64]{};
+                    swprintf_s(timeText,L"\n복구본 저장 시각  %04d-%02d-%02d %02d:%02d",stamp.wYear,stamp.wMonth,stamp.wDay,stamp.wHour,stamp.wMinute);
+                    when=timeText;
+                }
+            }
+            bool deferred=false;
+            size_t index=0;
             for(const auto& snapshot:entry.documents){
+                ++index;
+                const auto name=snapshot.path.empty()?L"제목 없음":snapshot.path;
+                const auto prompt=std::to_wstring(index)+L" / "+std::to_wstring(entry.documents.size())+L"   "+name+when+
+                    L"\n\n새 탭으로 복구하시겠습니까?\n아니요를 선택하면 이 묶음의 복구본을 다음 실행까지 보관합니다.";
+                if(appearance::messageBox(win,prompt.c_str(),L"문서 복구",MB_YESNO|MB_ICONQUESTION)!=IDYES){deferred=true;continue;}
                 newDocumentTab(snapshot.document);doc=snapshot.document;history.clear();dirty=true;
                 status=L"복구한 문서 · "+(snapshot.path.empty()?L"제목 없음":fs::path(snapshot.path).filename().wstring())+L" · 다른 이름으로 저장하세요.";
                 storeDocumentTab();title();
@@ -85,7 +101,7 @@ void startRecovery(){
             for(size_t i=0;i<documents.size();++i)if(i==activeDocument?dirty:documents[i].dirty)
                 snapshots.push_back({i==activeDocument?filePath:documents[i].path,i==activeDocument?doc:documents[i].document});
             recoverySession->save(snapshots);
-            fs::remove(entry.file);
+            if(!deferred)fs::remove(entry.file);
         }
         SetTimer(win,914,60000,nullptr);
     }catch(const std::exception&){status=L"자동 복구를 시작하지 못했습니다. Ctrl+S로 문서를 저장하세요.";repaintOnly();}
