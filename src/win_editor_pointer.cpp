@@ -390,7 +390,7 @@ void mouseDown(Vec p){hideTooltip();for(auto& h:hits)if((h.id==150||h.id==156)&&
  if((GetKeyState(VK_CONTROL)&0x8000)&&!aid&&!bid&&!oid){panning=true;panOrigin=origin;SetCapture(win);return;}
  if(tool==Select){
     if(auto target=textAt(w);target&&(target->role==3||target->role==9||
-        (target->role==0&&textObject(target->owner)&&!importedEnergy(textObject(target->owner)->text).empty()))){
+        ((GetKeyState(VK_MENU)&0x8000)&&target->role==0&&textObject(target->owner)&&!importedEnergy(textObject(target->owner)->text).empty()))){
         energyDrag=target;dragBefore=doc;dragging=true;moved=copyDrag=false;targetContainer=0;
         SetCapture(win);status=L"에너지 값을 구조나 구조 아래로 드래그하세요. Esc: 취소";redraw();return;
     }

@@ -1714,6 +1714,31 @@ void sidebarLayoutChecks(HWND hwnd){
     check(toNative(doc)==before&&dirty==originalDirty,"sidebar navigation preserves document and history state");
     ww=nativeWidth;wh=nativeHeight;right=nativeRight;showLayers=false;sidebarPage=0;
 }
+static void textDragChecks(){
+            // Standalone numeric captions use the same free drag as other text.
+            // Alt explicitly opts into attaching a caption to a mechanism slot.
+            auto savedDoc=doc;auto savedHistory=history;auto savedSelection=selection;auto savedOrigin=origin;double savedZoom=zoom;bool savedDirty=dirty;
+            BYTE previous[256]{};GetKeyboardState(previous);BYTE neutral[256]{};SetKeyboardState(neutral);
+            for(const auto& caption:std::vector<std::string>{"Rebound TS","-26.3","-26.3 / -24.8 / -27.8"}){
+                doc={};history.clear();selection.clear();origin={left+200.,top+180.};zoom=2;tool=Select;dirty=false;
+                Object label;label.id=doc.nextId++;label.kind=ObjectKind::Text;label.text=caption;label.points={{0,50}};label.fontSize=14;doc.objects.push_back(label);
+                Object arrow;arrow.id=doc.nextId++;arrow.points={{20,110},{80,110}};doc.objects.push_back(arrow);redraw();
+                const auto before=toNative(doc);Vec at=screen({5,55});mouseDown(at);
+                check(dragging,"standalone text starts a free drag, including numeric energy captions");
+                mouse=at+Vec{40,20};updateDrag();mouseUp(mouse);
+                check((doc.objects[0].points[0]-Vec{20,60}).length()<.001,"standalone text moves independently by the pointer displacement");
+                check((doc.objects[1].points[0]-Vec{20,110}).length()<.001,"standalone text drag leaves other objects fixed");
+                auto movedDoc=toNative(doc);check(history.undo(doc)&&toNative(doc)==before,"standalone text movement undoes exactly");
+                check(history.redo(doc)&&toNative(doc)==movedDoc,"standalone text movement redoes exactly");
+                history.undo(doc);selection={label.id,arrow.id};at=screen({5,55});mouseDown(at);mouse=at+Vec{40,20};updateDrag();mouseUp(mouse);
+                check((doc.objects[0].points[0]-Vec{20,60}).length()<.001&&(doc.objects[1].points[0]-Vec{40,120}).length()<.001,"dragging selected numeric text also moves the other selected object");
+                doc=mechanismDemo();history.clear();selection.clear();label.id=doc.nextId++;label.text="-26.3";label.points={{-50,-50}};doc.objects.push_back(label);doc.reactions.front().slots[0].energy.clear();fit();redraw();
+                BYTE altKeys[256]{};altKeys[VK_MENU]=0x80;SetKeyboardState(altKeys);at=screen({-45,-45});mouseDown(at);
+                mouse=screen(reactionSlot(doc.reactions.front(),0));updateDrag();mouseUp(mouse);
+                check(doc.reactions.front().slots[0].energy=="-26.3","Alt drag retains explicit standalone energy attachment");SetKeyboardState(neutral);
+            }
+            SetKeyboardState(previous);doc=savedDoc;history=savedHistory;selection=savedSelection;origin=savedOrigin;zoom=savedZoom;dirty=savedDirty;tool=Select;redraw();
+}
 int main(int argc,char** argv){
     BYTE initialKeys[256]{};SetKeyboardState(initialKeys);
     OleInitialize(nullptr);GdiplusStartupInput startup;ULONG_PTR token;GdiplusStartup(&token,&startup,nullptr);
@@ -1776,6 +1801,9 @@ int main(int argc,char** argv){
         check(RegisterClassW(&wc)!=0,"register window");
         auto hwnd=CreateWindowExW(0,wc.lpszClassName,L"Tabs",WS_OVERLAPPEDWINDOW,0,0,1440,940,nullptr,nullptr,wc.hInstance,nullptr);
         check(hwnd&&documentTabs,"create native tab bar");
+        if(argc==2&&std::string(argv[1])=="--text-drag-only"){
+            textDragChecks();DestroyWindow(hwnd);imageCache.clear();appearance::shutdown();GdiplusShutdown(token);OleUninitialize();return 0;
+        }
         if(argc==2&&std::string(argv[1])=="--sidebar-layout-only"){
             sidebarLayoutChecks(hwnd);DestroyWindow(hwnd);imageCache.clear();appearance::shutdown();GdiplusShutdown(token);OleUninitialize();return 0;
         }
@@ -1832,6 +1860,7 @@ int main(int argc,char** argv){
             check(history.undo(doc)&&toNative(doc)==before,"direct stage Delete can be undone exactly");
             doc={};selection.clear();targetContainer=0;history.clear();dirty=false;
         }
+        textDragChecks();
         {
             // Hover-only paint reuse must keep geometry, while any document redraw
             // must invalidate the cached scene (including Undo and tab switches).
