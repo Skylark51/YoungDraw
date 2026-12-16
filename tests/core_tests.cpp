@@ -11,7 +11,19 @@
 #include <stdexcept>
 using namespace yd;
 int checks=0;static void check(bool v,const char* name){checks++;if(!v)throw std::runtime_error(name);}
+static void sharedChemistryChecks(){
+    auto doc=fromCdxml("<CDXML><page id='1'><fragment id='2'><n id='3' p='0 0' Element='7' Charge='1' Isotope='15'/><n id='4' p='30 0' Element='8'/><b id='5' B='3' E='4' Order='2'/></fragment></page><page id='6'><t id='7' p='0 0'><s>PRIVATE_PAGE</s></t></page></CDXML>");
+    const auto source=toNative(doc);
+    check(source.find("PRIVATE_PAGE")!=std::string::npos,"input contains additional page");
+    const auto xml=toSharedCdxml(doc);
+    check(xml.find("PRIVATE_PAGE")==std::string::npos&&xml.find("YoungDraw.State")==std::string::npos,"shared document excludes original pages");
+    const auto back=fromCdxml(xml);
+    check(back.atoms.size()==2&&back.bonds.size()==1&&back.bonds.front().kind==BondKind::Double,"shared bond order");
+    check(back.atoms.front().element==7&&back.atoms.front().charge==1&&back.atoms.front().isotope==15&&back.atoms.back().element==8,"shared isotope and charge");
+    check(toNative(doc)==source,"sharing preserves working copy and original pages");
+}
 int main(){try{
+ sharedChemistryChecks();
  {
     auto original=coordinateDemo();auto& p=original.plots.front();
     EnergySource source;source.path="energies.csv";source.table="State,Singlet,Triplet\nR,-100,-99.99\nTS,-99.98,\nP,-100.01,-100.005\n";source.referenceState="R";source.referencePath="Singlet";
