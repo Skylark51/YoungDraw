@@ -197,7 +197,16 @@ void surfaces(HWND h,const fs::path& project){
     modal(h,L"YoungDrawMechanismEditor","mechanism",[&]{auto result=mechanismEditor(h,doc,doc.reactions.front().id);check(!result,"outer Cancel discards mechanism draft");});
     check(toNative(doc)==before,"mechanism inline edits and Cancel leave source data untouched");
     modal(h,L"YoungDrawTemplateGallery","templates",[&]{library();});
+    // The sidebar formats selected atoms and bonds, not the reaction container.
+    doc={};history.clear();selection.clear();
+    const int oxygen=doc.addAtom({0,0},8),carbon=doc.addAtom({30,0},6);
+    doc.addBond(oxygen,carbon);
+    const auto unstyled=toNative(doc);
+    SendMessageW(h,WM_COMMAND,150,0);
+    check(toNative(doc)==unstyled&&!history.undo(doc),"empty selection leaves formatting unchanged");
+    selection={oxygen,carbon};
     modal(h,L"YoungDrawForm","document-style",[&]{SendMessageW(h,WM_COMMAND,150,0);});
+    check(toNative(doc)==unstyled&&!history.undo(doc),"cancel selected formatting preserves document and history");
     projects::Callbacks callbacks;callbacks.blank=toNative(doc);callbacks.close=[](const auto&){return true;};callbacks.preview=[](HDC,const RECT&,const std::wstring&){};
     modal(h,L"YoungDrawProjectManager","projects",[&]{projects::manage(h,callbacks,project);});
     modal(h,L"#32770","save-svg",[&]{auto result=fileDialog(true,1);check(!result,"save dialog Cancel is non-destructive");});
