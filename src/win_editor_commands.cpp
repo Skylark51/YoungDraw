@@ -122,7 +122,15 @@ void formatSelection(int id){
 void editDocumentStyle(bool allText=false){
     if(!allText&&tool==Text&&selection.size()==1&&textObject(selection.front())){editSelectedTextStyle();return;}
     const Document before=doc;
-    const auto& old=before.style;
+    const auto ids=groupedSelection(selection);
+    if(!allText&&ids.empty())return;
+    auto old=before.style;
+    if(!allText)for(const auto& atom:before.atoms)if(contains(ids,atom.id)){
+        if(!atom.labelFont.empty())old.labelFont=atom.labelFont;
+        old.labelFace=atom.labelFace.value_or(old.labelFace);
+        old.fontSize=atom.labelSize.value_or(old.fontSize);
+        break;
+    }
     const double maxFontSize=allText&&!before.plots.empty()?72:144;
     auto fields=std::vector<ui::Field>{
         {L"글꼴",old.labelFont,false,ui::fontFamilies(win),false,4,false,true},
@@ -144,7 +152,7 @@ void editDocumentStyle(bool allText=false){
         const double inkScale=updated.lineWidth/old.lineWidth;
         updated.boldWidth=old.boldWidth*inkScale;
         auto candidate=before;
-        candidate.style=updated;
+        if(allText)candidate.style=updated;
         auto restyleText=[&](std::string& name,int& face,double& size){
             if(updated.labelFont!=old.labelFont)name=updated.labelFont;
             if(updated.labelFace!=old.labelFace)face=(face&~1)|(updated.labelFace&1);
@@ -159,15 +167,18 @@ void editDocumentStyle(bool allText=false){
                 for(auto& run:atom.labelRuns){run.font=updated.labelFont;run.face=(run.face&~1)|(updated.labelFace&1);run.size*=scale;}
                 continue;
             }
-            if(atom.labelSize)*atom.labelSize*=textScale;
-            if(atom.labelFace&&updated.labelFace!=old.labelFace)*atom.labelFace=(*atom.labelFace&~1)|(updated.labelFace&1);
+            if(!contains(ids,atom.id))continue;
+            if(updated.labelFont!=old.labelFont)atom.labelFont=updated.labelFont;
+            if(textScale!=1)atom.labelSize=atom.labelSize.value_or(before.style.fontSize)*textScale;
+            if(updated.labelFace!=old.labelFace)atom.labelFace=(atom.labelFace.value_or(before.style.labelFace)&~1)|(updated.labelFace&1);
             for(auto& run:atom.labelRuns)restyleText(run.font,run.face,run.size);
         }
         for(auto& bond:candidate.bonds)if(!candidate.isLocked(bond.id)){
-            if(bond.lineWidth)*bond.lineWidth*=inkScale;
-            if(bond.boldWidth)*bond.boldWidth*=inkScale;
+            if(inkScale==1||!contains(ids,bond.id))continue;
+            bond.lineWidth=updated.lineWidth;
+            bond.boldWidth=updated.boldWidth;
         }
-        for(auto& object:candidate.objects)if(!candidate.isLocked(object.id)){
+        for(auto& object:candidate.objects)if((allText||contains(ids,object.id))&&!candidate.isLocked(object.id)){
             if(object.kind==ObjectKind::Text){
                 if(allText){
                     const double scale=updated.fontSize/object.fontSize;
@@ -196,11 +207,11 @@ void editDocumentStyle(bool allText=false){
         doc=std::move(candidate);redraw();UpdateWindow(win);
         return {};
     };
-    const auto result=ui::form(win,allText?L"전체 수정":L"문서 서식",fields,preview);
+    const auto result=ui::form(win,allText?L"전체 수정":L"선택 서식",fields,preview);
     if(!result){doc=before;redraw();return;}
     if(toNative(doc)!=toNative(before)){
         history.checkpoint(before);changed();
-        status=allText?L"전체 텍스트 서식을 적용했습니다. Ctrl+Z로 되돌릴 수 있습니다.":L"문서 서식을 적용했습니다. Ctrl+Z로 되돌릴 수 있습니다.";
+        status=allText?L"전체 텍스트 서식을 적용했습니다. Ctrl+Z로 되돌릴 수 있습니다.":L"선택 서식을 적용했습니다. Ctrl+Z로 되돌릴 수 있습니다.";
     }
 }
 }

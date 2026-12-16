@@ -556,7 +556,7 @@ static void pngExportChecks(HWND hwnd){
 static void CALLBACK driveDocumentStyle(HWND parent,UINT,UINT_PTR timer,DWORD){
     HWND dialog=GetLastActivePopup(parent);
     wchar_t title[64]{};GetWindowTextW(dialog,title,64);
-    if(std::wstring(title)!=L"문서 서식")return;
+    if(std::wstring(title)!=L"선택 서식")return;
     KillTimer(parent,timer);
     SetDlgItemTextW(dialog,100,L"Times New Roman");
     SendDlgItemMessageW(dialog,101,CB_SETCURSEL,0,0);
@@ -569,13 +569,15 @@ static void CALLBACK driveDocumentStyle(HWND parent,UINT,UINT_PTR timer,DWORD){
 static void documentStyleChecks(HWND hwnd){
     doc={};history.clear();selection.clear();
     const int atom=doc.addAtom({20,25},8);
+    const int other=doc.addAtom({120,25},8);
     selection={atom};origin={270,360};zoom=1.7;
     const auto before=toNative(doc);
     SetTimer(hwnd,903,10,driveDocumentStyle);
     command(150);
     KillTimer(hwnd,903);
-    check(doc.style.labelFont=="Times New Roman"&&!(doc.style.labelFace&1)&&doc.style.fontSize==15&&
-        std::abs(doc.style.lineWidth-2.1)<1e-8,"sidebar style edits from typed input, a direction key and the mouse wheel");
+    check(doc.atom(atom)->labelFont=="Times New Roman"&&doc.atom(atom)->labelFace==0&&doc.atom(atom)->labelSize==15&&
+        doc.atom(other)->labelFont.empty()&&!doc.atom(other)->labelFace&&!doc.atom(other)->labelSize&&
+        doc.style.labelFont=="Arial"&&doc.style.labelFace==1&&doc.style.lineWidth==2,"sidebar changes only selected labels");
     check(origin.x==270&&origin.y==360&&zoom==1.7&&selection==std::vector<int>{atom}&&
         doc.atom(atom)->p.x==20&&doc.atom(atom)->p.y==25,"style edits retain selection, coordinates and viewport");
     check(fromNative(toNative(doc)).style.labelFont==doc.style.labelFont&&
