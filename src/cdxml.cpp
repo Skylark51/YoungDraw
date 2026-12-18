@@ -216,6 +216,33 @@ static std::string serializeCdxml(const Document& d,bool editable){X root=d.sour
  else{x=node("graphic",{{"id",num(id)},{"GraphicType",p.type==Primitive::Ellipse?"Oval":p.type==Primitive::Box?"Rectangle":"Line"},{"color",col},{"LineWidth",num(p.width)}});auto ps=p.points;if(p.type==Primitive::Line&&ps.size()>1)std::swap(ps[0],ps[1]);x.a["BoundingBox"]=plist(ps);if(p.filled){x.a["FillType"]="Solid";x.a[p.type==Primitive::Ellipse?"OvalType":"RectangleType"]="Solid";}if(p.dash)x.a["LineType"]="Dashed";}return x;};
  auto scene=makeScene(d);std::map<int,std::vector<Primitive>> visuals;for(auto& p:scene.items)visuals[p.owner].push_back(p);std::set<int> written;
  // Standalone arrows must remain actual arrows in external editors too.
+ // Keep one editable ChemDraw caption per text object, including styled runs.
+ auto captionXml=[&](const Object& o){
+     const auto& first=visuals.at(o.id).front();
+     Vec baseline{first.points.front().x,o.points.front().y+o.fontSize*.91};
+     X t=node("t",{{"id",num(o.id)},{"p",point(baseline)},{"Justification","Left"},
+                   {"InterpretChemically","no"},{"color",num(color(o.color))}});
+     auto appendRun=[&](const TextRun& run){
+         X span=node("s",{{"font",num(fontId(run.font))},{"size",num(run.size)},
+                          {"face",num(run.face)},{"color",num(color(run.color))}});
+         span.text=run.text;
+         t.c.push_back(std::move(span));
+     };
+     if(!o.runs.empty()){
+         for(const auto& run:o.runs)appendRun(run);
+     }else{
+         for(const auto& part:scriptRuns(o.text)){
+             int face=o.face|(part.italic?2:0);
+             if(part.script)face=(face&~96)|(part.script>0?64:32);
+             appendRun({part.text,o.color,o.font,o.fontSize,face});
+         }
+     }
+     return t;
+ };
+ auto singleCaption=[&](const Object& o){
+     return o.kind==ObjectKind::Text&&!visuals[o.id].empty()&&o.text.find_first_of("\r\n")==std::string::npos
+         &&std::none_of(o.runs.begin(),o.runs.end(),[](const TextRun& r){return r.text.find_first_of("\r\n")!=std::string::npos;});
+ };
  auto appendObject=[&](X& group,const Object& o){
      if(o.head>=4&&o.head<=6){for(auto& p:visuals[o.id])group.c.push_back(primitive(p,next++));return;}
      if(o.head&&(o.kind==ObjectKind::Line||o.kind==ObjectKind::Curve)&&o.points.size()>=2){
@@ -239,7 +266,7 @@ static std::string serializeCdxml(const Document& d,bool editable){X root=d.sour
  };
  std::function<void(X&)> patch=[&](X& parent){std::vector<X> out;for(auto x:parent.c){if(x.tag=="objecttag"){out.push_back(x);continue;}int id=integer(get(x,"id"));if(d.sourceOwned.count(id)){if(auto a=d.atom(id)){Vec old=pos(x);std::string label;for(auto& t:x.c)if(t.tag=="t")label=flatten(t);bool same=a->drawingScale==1&&label==a->label&&integer(get(x,"Element"),6)==a->element&&integer(get(x,"Charge"))==a->charge&&integer(get(x,"Isotope"))==a->isotope&&get(x,"Radical","")== (a->radical==1?"Singlet":a->radical==2?"Doublet":a->radical==3?"Triplet":"");if(!same)x=atomXml(*a,next,d.style);else{Vec delta=a->p-old;x.a["p"]=point(a->p);std::function<void(X&)> shift=[&](X& t){for(auto key:{"p","BoundingBox"})if(t.a.count(key)){auto ps=points(t.a[key]);for(auto& p:ps)p=p+delta;t.a[key]=plist(ps);}for(auto& c:t.c)shift(c);};for(auto& t:x.c)if(t.tag=="t"){shift(t);size_t run=0;for(auto& span:t.c)if(span.tag=="s"&&run<a->labelRuns.size()){const auto& r=a->labelRuns[run++];span.a["font"]=num(fontId(r.font));span.a["face"]=num(r.face);span.a["size"]=num(r.size);span.a["color"]=num(color(r.color));}}}x.a["color"]=num(color(a->color));if(a->explicitH>=0)x.a["NumHydrogens"]=num(a->explicitH);else x.a.erase("NumHydrogens");written.insert(id);out.push_back(x);continue;}
  auto b=std::find_if(d.bonds.begin(),d.bonds.end(),[&](const Bond& b){return b.id==id;});if(b!=d.bonds.end()){auto update=bondXml(*b,d.style);update.a["color"]=num(color(b->color));x.a.erase("DoublePosition");for(auto& a:update.a)x.a[a.first]=a.second;written.insert(id);out.push_back(x);continue;}
- auto o=std::find_if(d.objects.begin(),d.objects.end(),[&](const Object& o){return o.id==id;});if(o!=d.objects.end()){X group=node("group",{{"id",num(id)}});appendObject(group,*o);if(o->head&&!o->cross.enabled&&group.c.size()==1)out.push_back(group.c.front());else out.push_back(group);written.insert(id);}continue;}
+ auto o=std::find_if(d.objects.begin(),d.objects.end(),[&](const Object& o){return o.id==id;});if(o!=d.objects.end()){if(singleCaption(*o)){out.push_back(captionXml(*o));written.insert(id);continue;}X group=node("group",{{"id",num(id)}});appendObject(group,*o);if(o->head&&!o->cross.enabled&&group.c.size()==1)out.push_back(group.c.front());else out.push_back(group);written.insert(id);}continue;}
  patch(x);if(x.tag=="group"&&d.sourceGroups.count(id)&&std::none_of(d.groups.begin(),d.groups.end(),[&](const Group& g){return g.id==id;})){out.insert(out.end(),x.c.begin(),x.c.end());continue;}if(x.tag=="group"||x.tag=="fragment")x.a.erase("BoundingBox");out.push_back(x);}parent.c=std::move(out);};patch(root.c[pageIndex]);
  std::map<int,int> atomFragment,fragmentParent;
  std::map<int,X> fragmentStyles;
@@ -346,6 +373,7 @@ static std::string serializeCdxml(const Document& d,bool editable){X root=d.sour
  auto addGroup=[&](int id){
      X g=node("group",{{"id",num(id)}});
      auto object=std::find_if(d.objects.begin(),d.objects.end(),[&](const Object& o){return o.id==id;});
+     if(object!=d.objects.end()&&singleCaption(*object)){root.c[pageIndex].c.push_back(captionXml(*object));return;}
      if(object!=d.objects.end()){appendObject(g,*object);if(object->head&&!object->cross.enabled&&g.c.size()==1)root.c[pageIndex].c.push_back(std::move(g.c.front()));else root.c[pageIndex].c.push_back(std::move(g));return;}
      const bool mechanism=std::any_of(d.reactions.begin(),d.reactions.end(),[&](const Reaction& r){return r.id==id;});
      std::vector<Primitive> pending;

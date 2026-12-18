@@ -25,6 +25,16 @@ static void sharedChemistryChecks(){
 int main(){try{
  sharedChemistryChecks();
  {
+    Document d;Object caption;caption.id=1;caption.kind=ObjectKind::Text;
+    caption.points={{100,100}};caption.text="Fe^{III}-OOH";d.objects.push_back(caption);d.nextId=2;
+    for(auto xml:{toCdxml(d),toSharedCdxml(d)}){
+        auto first=xml.find("<t ");
+        check(first!=std::string::npos&&xml.find("<t ",first+1)==std::string::npos&&xml.find("<group ")==std::string::npos,"single editable ChemDraw caption");
+    }
+    auto back=fromCdxml(toSharedCdxml(d));
+    check(back.objects.size()==1&&back.objects[0].runs.size()==3&&(back.objects[0].runs[1].face&64),"ChemDraw superscript run");
+ }
+ {
     auto original=coordinateDemo();auto& p=original.plots.front();
     EnergySource source;source.path="energies.csv";source.table="State,Singlet,Triplet\nR,-100,-99.99\nTS,-99.98,\nP,-100.01,-100.005\n";source.referenceState="R";source.referencePath="Singlet";
     auto linked=linkedEnergyData(p,source);
