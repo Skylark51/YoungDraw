@@ -53,6 +53,19 @@ static void editLifecycle(const Document& original,const Document& changed){
     Document current;int opened=0;
     check(SUCCEEDED(office::start({nullptr,[&](const Document& d){current=d;++opened;},[&](){return current;},editor::officePicture},false,false)),"headless editor setup failed");
     ComPtr<IDataObject> data;check(SUCCEEDED(office::createDataObject(original,&data)),"cannot create clipboard data contract");
+    FORMATETC bitmap{CF_BITMAP,nullptr,DVASPECT_CONTENT,-1,TYMED_GDI};
+    STGMEDIUM raster{};
+    check(SUCCEEDED(data->GetData(&bitmap,&raster)),"missing Windows bitmap");
+    BITMAP info{};
+    check(GetObjectW(raster.hBitmap,sizeof(info),&info)&&info.bmWidth>0&&info.bmHeight>0,"invalid bitmap");
+    ReleaseStgMedium(&raster);
+    FORMATETC dib{CF_DIB,nullptr,DVASPECT_CONTENT,-1,TYMED_HGLOBAL};
+    check(SUCCEEDED(data->GetData(&dib,&raster)),"missing DIB");
+    auto header=static_cast<BITMAPINFOHEADER*>(GlobalLock(raster.hGlobal));
+    check(header&&header->biWidth==info.bmWidth&&header->biHeight==info.bmHeight&&
+          GlobalSize(raster.hGlobal)>=sizeof(*header)+info.bmWidth*info.bmHeight*4,"invalid DIB");
+    GlobalUnlock(raster.hGlobal);
+    ReleaseStgMedium(&raster);
     for(auto name:{L"PNG",L"image/png"}){
         FORMATETC png{CLIPFORMAT(RegisterClipboardFormatW(name)),nullptr,DVASPECT_CONTENT,-1,TYMED_HGLOBAL};
         STGMEDIUM result{};
