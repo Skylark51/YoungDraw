@@ -1,4 +1,5 @@
 #include "office.h"
+#include "win_editor_render.h"
 #include "cdxml.h"
 #include "scene.h"
 #include <wrl/client.h>
@@ -18,6 +19,8 @@ DWORD registration=0;
 bool embeddingServer=false;
 LONG serverObjects=0,serverLocks=0;
 void idleExit(){if(embeddingServer&&!serverObjects&&!serverLocks)PostQuitMessage(0);}
+CLIPFORMAT pngFormat(){return CLIPFORMAT(RegisterClipboardFormatW(L"PNG"));}
+CLIPFORMAT pngMimeFormat(){return CLIPFORMAT(RegisterClipboardFormatW(L"image/png"));}
 CLIPFORMAT nativeFormat(){return CLIPFORMAT(RegisterClipboardFormatW(L"YoungDraw.Project.v2"));}
 CLIPFORMAT sourceFormat(){return CLIPFORMAT(RegisterClipboardFormatW(L"Embed Source"));}
 CLIPFORMAT descriptorFormat(){return CLIPFORMAT(RegisterClipboardFormatW(L"Object Descriptor"));}
@@ -36,7 +39,9 @@ class Object final:public IOleObject,public IPersistStorage,public IDataObject,p
     LONG refs=1;Document document;ComPtr<IStorage> storage;ComPtr<IOleClientSite> site;ComPtr<IOleAdviseHolder> advises;ComPtr<IDataAdviseHolder> dataAdvises;
     ComPtr<IAdviseSink> viewSink;DWORD viewFlags=0;bool modified=false,visible=false;
     Document current()const{return active==this&&visible?editor.current():document;}
-    std::vector<FORMATETC> formats()const{return {{sourceFormat(),nullptr,DVASPECT_CONTENT,-1,TYMED_ISTORAGE},{descriptorFormat(),nullptr,DVASPECT_CONTENT,-1,TYMED_HGLOBAL},{CF_ENHMETAFILE,nullptr,DVASPECT_CONTENT,-1,TYMED_ENHMF},{nativeFormat(),nullptr,DVASPECT_CONTENT,-1,TYMED_HGLOBAL}};}
+    std::vector<FORMATETC> formats()const{return {{sourceFormat(),nullptr,DVASPECT_CONTENT,-1,TYMED_ISTORAGE},{descriptorFormat(),nullptr,DVASPECT_CONTENT,-1,TYMED_HGLOBAL},{CF_ENHMETAFILE,nullptr,DVASPECT_CONTENT,-1,TYMED_ENHMF},{nativeFormat(),nullptr,DVASPECT_CONTENT,-1,TYMED_HGLOBAL},
+        {pngFormat(),nullptr,DVASPECT_CONTENT,-1,TYMED_HGLOBAL},
+        {pngMimeFormat(),nullptr,DVASPECT_CONTENT,-1,TYMED_HGLOBAL}};}
     HRESULT persist(IStorage* target){
         document=current();auto hr=WriteClassStg(target,classId);if(FAILED(hr))return hr;
         hr=WriteFmtUserTypeStg(target,nativeFormat(),const_cast<LPOLESTR>(L"YoungDraw Drawing"));if(FAILED(hr))return hr;
@@ -94,6 +99,12 @@ public:
         if(f->cfFormat==sourceFormat()){ComPtr<ILockBytes> bytes;hr=CreateILockBytesOnHGlobal(nullptr,TRUE,&bytes);if(FAILED(hr))return hr;ComPtr<IStorage> target;hr=StgCreateDocfileOnILockBytes(bytes.Get(),STGM_CREATE|STGM_READWRITE|STGM_SHARE_EXCLUSIVE,0,&target);if(FAILED(hr))return hr;hr=persist(target.Get());if(FAILED(hr))return hr;hr=target->Commit(STGC_DEFAULT);if(FAILED(hr))return hr;m->tymed=TYMED_ISTORAGE;m->pstg=target.Detach();}
         else if(f->cfFormat==CF_ENHMETAFILE){m->hEnhMetaFile=editor.picture(d);if(!m->hEnhMetaFile)return E_FAIL;m->tymed=TYMED_ENHMF;}
         else if(f->cfFormat==descriptorFormat()){constexpr wchar_t name[]=L"YoungDraw Drawing";std::vector<BYTE> data(sizeof(OBJECTDESCRIPTOR)+sizeof(name));auto p=reinterpret_cast<OBJECTDESCRIPTOR*>(data.data());p->cbSize=DWORD(data.size());p->clsid=classId;p->dwDrawAspect=DVASPECT_CONTENT;p->sizel=extent(d);p->dwFullUserTypeName=sizeof(OBJECTDESCRIPTOR);memcpy(data.data()+sizeof(OBJECTDESCRIPTOR),name,sizeof(name));m->hGlobal=memory(data.data(),data.size());m->tymed=TYMED_HGLOBAL;}
+        else if(f->cfFormat==pngFormat()||f->cfFormat==pngMimeFormat()){
+            auto image=yd::editor::drawingBitmap(d,true);
+            auto bytes=yd::editor::encodePng(*image);
+            m->hGlobal=memory(bytes.data(),bytes.size());
+            m->tymed=TYMED_HGLOBAL;
+        }
         else{auto data=toNative(d);m->hGlobal=memory(data.c_str(),data.size()+1);m->tymed=TYMED_HGLOBAL;}
         return m->tymed==TYMED_HGLOBAL&&!m->hGlobal?E_OUTOFMEMORY:S_OK;
     }catch(...){return E_FAIL;}}

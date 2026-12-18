@@ -53,6 +53,16 @@ static void editLifecycle(const Document& original,const Document& changed){
     Document current;int opened=0;
     check(SUCCEEDED(office::start({nullptr,[&](const Document& d){current=d;++opened;},[&](){return current;},editor::officePicture},false,false)),"headless editor setup failed");
     ComPtr<IDataObject> data;check(SUCCEEDED(office::createDataObject(original,&data)),"cannot create clipboard data contract");
+    for(auto name:{L"PNG",L"image/png"}){
+        FORMATETC png{CLIPFORMAT(RegisterClipboardFormatW(name)),nullptr,DVASPECT_CONTENT,-1,TYMED_HGLOBAL};
+        STGMEDIUM result{};
+        check(SUCCEEDED(data->GetData(&png,&result)),"missing clipboard PNG");
+        auto bytes=GlobalLock(result.hGlobal);
+        bool valid=bytes&&GlobalSize(result.hGlobal)>8&&!memcmp(bytes,"\x89PNG\r\n\x1a\n",8);
+        if(bytes)GlobalUnlock(result.hGlobal);
+        ReleaseStgMedium(&result);
+        check(valid,"invalid clipboard PNG");
+    }
     ComPtr<IOleObject> object;ComPtr<IPersistStorage> persist;check(SUCCEEDED(data.As(&object))&&SUCCEEDED(data.As(&persist)),"missing OLE editing interfaces");
     auto* site=new TestSite;site->object=persist.Get();ComPtr<IOleClientSite> ownedSite;ownedSite.Attach(site);object->SetClientSite(site);
     check(SUCCEEDED(object->DoVerb(OLEIVERB_PRIMARY,nullptr,site,0,nullptr,nullptr))&&opened==1&&toNative(current)==toNative(original),"primary OLE verb did not open exact editing source");
