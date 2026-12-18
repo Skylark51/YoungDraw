@@ -19,6 +19,14 @@ static Document branchedImport(){
 static Vec centroid(const Document& d){Vec p;for(const auto& a:d.atoms)p=p+a.p;return p*(1./d.atoms.size());}
 static bool samePositions(const Document& a,const Document& b){if(a.atoms.size()!=b.atoms.size())return false;for(size_t i=0;i<a.atoms.size();++i)if(a.atoms[i].p.x!=b.atoms[i].p.x||a.atoms[i].p.y!=b.atoms[i].p.y)return false;return true;}
 int main(){try{
+    {
+        Document d;
+        int m=d.addAtom({0,0},26),a=d.addAtom({0,-34},8),b=d.addAtom({26,-49},8),h=d.addAtom({47,-34},1);
+        d.addBond(m,a);d.addBond(a,b);d.addBond(b,h);
+        cleanStructure(d);
+        Vec oh=d.atom(h)->p-d.atom(b)->p;
+        check(oh.x>0&&oh.y>0&&std::abs(oh.length()-d.style.bondLength)<.001,"hydroperoxo zigzag");
+    }
     auto d=foldedChain(),original=d;const auto collisions=detail::layoutCollisions(d);
     check(!collisions.empty(),"folded chain reproduces rendered collisions");
     detail::refineLayoutCollisions(d,d.component(d.atoms[0].id),collisions);

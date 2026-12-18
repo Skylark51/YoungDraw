@@ -668,6 +668,13 @@ static bool planarLayout(Document& d,const std::vector<int>& comp,const std::vec
             if(candidates.empty()){Vec v=placed[fixed.front()]-placed[id];double base=std::atan2(v.y,v.x);if(linear&&neighbors[id].size()==2)candidates={base+pi};else if(neighbors[id].size()>=4&&d.atom(id)->element==6)candidates={base+pi/3,base-pi/3,base+2*pi/3,base-2*pi/3,base+pi};else if(neighbors[id].size()>=4)candidates={base+pi/2,base+pi,base-pi/2};else candidates={base+2*pi/3,base-2*pi/3};}
             double best=1e100;Vec point;
             for(double angle:candidates){Vec p=placed[id]+unit(angle)*edgeLength(id,next);Vec desired=original[next]-original[id];double score=desired.length()>.001?(unit(angle)-desired*(1/desired.length())).length():0;
+                if(fixed.size()==1&&neighbors[id].size()==2&&d.atom(id)->element==6&&d.atom(next)->element==6){
+                    int prev=fixed.front();
+                    if(neighbors[prev].size()==2)for(int root:neighbors[prev])if(root!=id&&placed.count(root)){
+                        Vec prior=placed[prev]-placed[root];
+                        if(prior.length()>.001)score+=1.5*(unit(angle)-prior*(1/prior.length())).length();
+                    }
+                }
                 if(d.atom(id)->element==6)for(int f:fixed){Vec v=placed[f]-placed[id];double dot=(unit(angle).x*v.x+unit(angle).y*v.y)/std::max(.001,v.length());if(std::abs(dot)<.08)score+=20;}
                 for(auto& other:placed)if(other.first!=id){double gap=(p-other.second).length()/length;if(gap<.95)score+=10000*(.95-gap);else score+=.02/(gap*gap);}
                 if(score<best){best=score;point=p;}}
@@ -680,12 +687,68 @@ static bool planarLayout(Document& d,const std::vector<int>& comp,const std::vec
     Vec before,after;for(int id:comp){before=before+original[id];after=after+placed[id];}Vec shift=(before-after)*(1./comp.size());
     for(int id:comp)d.atom(id)->p=placed[id]+shift;return true;
 }
+// Keep the coordination scaffold fixed. Only terminal oxygen groups may move.
+static bool tidyMetalEnds(Document& d,const std::vector<int>& comp){
+    std::map<int,std::vector<int>> adj;
+    std::set<int> doubles;
+    for(auto& b:d.bonds)if(has(comp,b.a)){
+        adj[b.a].push_back(b.b);adj[b.b].push_back(b.a);
+        if(b.kind==BondKind::Double){doubles.insert(b.a);doubles.insert(b.b);}
+    }
+    const double L=d.style.bondLength,step=std::acos(-1.)/6;
+    auto dir=[](double a){return Vec{std::cos(a),std::sin(a)};};
+    bool changed=false;
+    for(int m:comp){
+        int z=d.atom(m)->element;
+        if(!((z>=21&&z<=30)||(z>=39&&z<=48)||(z>=72&&z<=80)))continue;
+        Vec center=d.atom(m)->p;
+        if((z==78||z==46)&&adj[m].size()==4&&comp.size()==5){
+            std::vector<std::pair<double,int>> order;
+            for(int n:adj[m]){
+                Vec v=d.atom(n)->p-center;
+                order.emplace_back(std::atan2(v.y,v.x),n);
+            }
+            std::sort(order.begin(),order.end());
+            for(int i=0;i<4;++i)d.atom(order[i].second)->p=center+dir((3*i-4.5)*step)*L;
+            return true;
+        }
+        for(int a:adj[m]){
+            if(d.atom(a)->element!=8)continue;
+            Vec v=d.atom(a)->p-center;
+            double axis=std::round(std::atan2(v.y,v.x)/step)*step;
+            if(adj[a].size()==1&&doubles.count(a)){
+                d.atom(a)->p=center+dir(axis)*L;changed=true;continue;
+            }
+            if(adj[a].size()!=2)continue;
+            int b=adj[a][0]==m?adj[a][1]:adj[a][0];
+            if(d.atom(b)->element!=8||adj[b].size()>2)continue;
+            Vec w=d.atom(b)->p-center;
+            double side=v.x*w.y-v.y*w.x>=0?1.:-1.;
+            if(has(adj[b],m)){
+                if(a>b)continue;
+                Vec mid=v+w;
+                axis=std::round(std::atan2(mid.y,mid.x)/step)*step;
+                d.atom(a)->p=center+dir(axis-side*step)*L;
+                d.atom(b)->p=center+dir(axis+side*step)*L;
+            }else{
+                int h=adj[b].size()==2?(adj[b][0]==a?adj[b][1]:adj[b][0]):0;
+                if(h&&(d.atom(h)->element!=1||adj[h].size()!=1))continue;
+                d.atom(a)->p=center+dir(axis)*(L*34/30);
+                d.atom(b)->p=d.atom(a)->p+dir(axis+side*2*step)*L;
+                if(h)d.atom(h)->p=d.atom(b)->p+dir(axis+side*4*step)*L;
+            }
+            changed=true;
+        }
+    }
+    return changed;
+}
 static CleanupReport cleanStructureCandidate(Document& d,const std::vector<int>& selection,bool preserveProjection,bool useReferences,std::set<int>& referenceSeeds){
     CleanupReport report;std::set<int> visited;std::set<int> requested(selection.begin(),selection.end());expand(d,requested);for(auto& b:d.bonds)if(requested.count(b.id)){requested.insert(b.a);requested.insert(b.b);}
     for(auto& seed:d.atoms){if(visited.count(seed.id))continue;auto comp=d.component(seed.id);visited.insert(comp.begin(),comp.end());if(!requested.empty()&&!std::any_of(comp.begin(),comp.end(),[&](int id){return requested.count(id)>0;}))continue;if(comp.size()<2)continue;report.components++;
         Vec center;for(int id:comp)center=center+d.atom(id)->p;center=center*(1./comp.size());bool protect=false,explicitProtect=false,stereo=false;std::vector<double> lengths;auto rings=cycles(d,comp);auto targets=bondTargets(d,rings);
         for(auto& b:d.bonds)if(has(comp,b.a)){lengths.push_back((d.atom(b.a)->p-d.atom(b.b)->p).length()*d.style.bondLength/targets[b.id]);if(b.kind==BondKind::Wedge||b.kind==BondKind::Hash)protect=stereo=true;}
         for(int id:comp){auto* a=d.atom(id);if(a->protect)explicitProtect=true;if(a->protect||(a->element>=21&&a->element<=30)||(a->element>=39&&a->element<=48)||(a->element>=57&&a->element<=80)||a->element>=89)protect=true;}for(auto& b:d.bonds)if(has(comp,b.a)&&(b.kind==BondKind::Dative||b.color!="#000000"))protect=true;
+        if(!preserveProjection&&!stereo&&!explicitProtect&&protect&&tidyMetalEnds(d,comp))continue;
         if(draftedArylScaffold(d,comp,rings)){report.protectedComponents++;continue;}
         if(preserveProjection){
             if(!lengths.empty()){std::sort(lengths.begin(),lengths.end());double median=lengths[lengths.size()/2];if(median>.001){double scale=d.style.bondLength/median;for(int id:comp){auto* atom=d.atom(id);atom->p=center+(atom->p-center)*scale;atom->labelOffset=atom->labelOffset*scale;atom->labelAdjustment=atom->labelAdjustment*scale;}}}
