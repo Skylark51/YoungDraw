@@ -10,6 +10,8 @@ extern std::optional<PlotSnapPoint> snapStart;
 std::optional<PlotSnapPoint> nearestPlotSnap(const Scene& sc,Vec cursor);
 
 void editPlot(int id);
+bool editPlotAt(Vec at);
+void graphPresets(int id);
 void relocatePlot(const EnergyPlot& before,const EnergyPlot& after);
 void addBilateralBranch(int id);
 void publicationLayout(int id);

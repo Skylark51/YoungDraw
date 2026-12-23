@@ -176,6 +176,15 @@ int main(){try{
     ui::Table rows={{"R","0","0"},{"TS","20","22"},{"P","-10","-12"}};
     {
         Fixture f(original,rows,true);auto& g=f.grid;
+        g.energyUnit="kcal/mol";
+        ui::selectCell(g,0,0);
+        ui::paste(g,L"State\tA (kJ/mol)\tB [kcal/mol]\r\nR\t0\t0\r\nTS\t41.84\t12\r\nP\t-4.184\t-2");
+        check(g.columns[1]==L"A"&&g.columns[2]==L"B"&&std::abs(f.applied.series[0].values[1]-10.)<1e-8,"Excel paste updates titles and converts values");
+        ui::undo(g);
+        check(g.rows==rows&&g.columns[1]==L"Path 1","one undo restores original headings and energies");
+    }
+    {
+        Fixture f(original,rows,true);auto& g=f.grid;
         check(g.revision==0&&f.appliedHistory.revision==0&&f.appliedHistory.retained==std::vector<size_t>{0},"initial preview exposes the current revision before any edits");
         f.edit(0,1,L"1");ui::commit(g);const auto first=g.revision;
         f.edit(0,2,L"2");ui::commit(g);const auto second=g.revision;

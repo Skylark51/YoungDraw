@@ -345,6 +345,7 @@ EnergyPlot selectEnergyPaths(const EnergyPlot& original,const std::vector<size_t
         }
     }
     auto remap=[&](int path){return path>=0&&size_t(path)<mapping.size()?mapping[size_t(path)]:-1;};
+    result.referencePath=std::max(0,remap(source.referencePath));
     for(size_t i=0;i<result.states.size();++i){
         auto& state=result.states[i];
         const auto available=std::find_if(result.series.begin(),result.series.end(),[&](const auto& path){return path.hasValue(i);});
@@ -555,6 +556,47 @@ static std::optional<double> parseGridEnergy(std::string text){
         if(end==text.size()&&std::isfinite(energy)&&std::abs(energy)<=1e6)return energy;
     }catch(const std::logic_error&){}
     return {};
+}
+std::optional<double> kilojoulesPerUnit(const std::string& unit){
+    if(unit=="kcal/mol"||unit=="kcal mol^{-1}"||unit=="kcal mol⁻¹"||unit=="kcal mol-1")return 4.184;
+    if(unit=="kJ/mol"||unit=="kJ mol^{-1}"||unit=="kJ mol⁻¹"||unit=="kJ mol-1")return 1.;
+    if(unit=="eV")return 96.4853321233;
+    return {};
+}
+// Only treat a rectangular block with a textual energy header as a table.
+std::vector<std::string> importEnergyHeaders(std::vector<std::vector<std::string>>& rows,const std::string& targetUnit){
+    if(rows.size()<2||rows.front().size()<2)return {};
+    auto titles=rows.front();
+    for(size_t c=1;c<titles.size();++c)
+        if(validEnergyGridValue(titles[c]))return {};
+    for(size_t i=1;i<rows.size();++i){
+        if(rows[i].size()!=titles.size())return {};
+        for(size_t c=1;c<titles.size();++c)if(!validEnergyGridValue(rows[i][c]))return {};
+    }
+    const auto target=kilojoulesPerUnit(targetUnit);
+    for(size_t c=1;c<titles.size();++c){
+        auto& title=titles[c];title=trim(title);
+        std::string unit=title;
+        const auto start=title.find_last_of("([");
+        if(start!=std::string::npos&&(title.back()==')'||title.back()==']'))
+            unit=trim(title.substr(start+1,title.size()-start-2));
+        auto source=kilojoulesPerUnit(unit);
+        if(!source)continue;
+        if(!target)throw std::runtime_error("그래프 단위를 먼저 kcal/mol, kJ/mol 또는 eV로 지정하세요.");
+        title=start==std::string::npos?"Path "+std::to_string(c):trim(title.substr(0,start));
+        if(title.empty())title="Path "+std::to_string(c);
+        if(*source==*target)continue;
+        for(size_t i=1;i<rows.size();++i){
+            auto& cell=rows[i][c];
+            if(trim(cell).empty())continue;
+            const double value=*parseGridEnergy(trim(cell))* *source / *target;
+            if(std::abs(value)>1e6)throw std::runtime_error("변환한 에너지가 입력 범위를 벗어납니다.");
+            std::ostringstream text;text.imbue(std::locale::classic());
+            text<<std::setprecision(15)<<value;cell=text.str();
+        }
+    }
+    rows.erase(rows.begin());
+    return titles;
 }
 bool validEnergyGridValue(const std::string& text){
     return parseGridEnergy(trim(text)).has_value();

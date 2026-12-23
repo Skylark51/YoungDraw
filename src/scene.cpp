@@ -667,10 +667,23 @@ Scene makeScene(const Document& d,const Measure& measure){
     for(const auto& original:d.plots){
         // Keep comparison columns in the document, but scale and draw only the reference path.
         const bool stacked=original.stackFunctionals&&original.series.size()>1;
+        const size_t ref=stacked&&size_t(original.referencePath)<original.series.size()?size_t(original.referencePath):0;
+        auto sourcePath=[&](size_t display){
+            if(!display)return ref;
+            return display<=ref?display-1:display;
+        };
         std::optional<EnergyPlot> reference;
         if(stacked){
             reference=original;
-            reference->series.resize(1);
+            reference->series={original.series[ref]};
+            auto& primary=reference->series.front();
+            primary.branchSource=primary.branchState=-1;
+            primary.sharedStart=false;
+            for(size_t i=0;i<reference->states.size();++i){
+                auto& state=reference->states[i];
+                state.breakPath=state.gapPath=0;
+                if(primary.hasValue(i))state.energy=primary.values[i];
+            }
             reference->crossings.clear();
             for(auto& state:reference->states)state.labelPath=0;
         }
@@ -1068,7 +1081,9 @@ Scene makeScene(const Document& d,const Measure& measure){
         }
         std::vector<EnergySeries> paths=plot.series;if(paths.empty()){EnergySeries path;for(auto& st:plot.states)path.values.push_back(st.energy);paths.push_back(path);}
         if(stacked){
-            paths=original.series;
+            paths.clear();
+            for(size_t i=0;i<original.series.size();++i)paths.push_back(original.series[sourcePath(i)]);
+            paths.front()=plot.series.front();
             for(size_t k=0;k<paths.size();++k)paths[k].name=functionalText(k,paths[k].name);
         }
         if(plot.curveWidth>0)for(auto& path:paths)path.width=plot.curveWidth/inkFactor;
@@ -1108,8 +1123,8 @@ Scene makeScene(const Document& d,const Measure& measure){
             double cursor=legendRight-rows[r].width,y=legendTop+r*(rowHeight+rowGap);
             external.push_back({cursor,y,rows[r].width,rowHeight});
             for(size_t k:rows[r].paths){auto& path=paths[k];double cy=y+rowHeight/2;
-                Primitive sample;sample.owner=owner;sample.textRole=7;sample.textIndex=int(k);sample.width=path.width;sample.color=path.color;sample.dash=1;sample.points={{cursor,cy},{cursor+sampleWidth,cy}};s.items.push_back(sample);
-                plotText(path.name,{cursor+sampleWidth+swatchGap,y},legendFont,path.color,false,7,int(k));
+                Primitive sample;sample.owner=owner;sample.textRole=7;sample.textIndex=int(sourcePath(k));sample.width=path.width;sample.color=path.color;sample.dash=1;sample.points={{cursor,cy},{cursor+sampleWidth,cy}};s.items.push_back(sample);
+                plotText(path.name,{cursor+sampleWidth+swatchGap,y},legendFont,path.color,false,7,int(sourcePath(k)));
                 cursor+=sampleWidth+swatchGap+legendWidth(path.name,legendFont)+itemGap;
             }
         }
@@ -1310,7 +1325,7 @@ Scene makeScene(const Document& d,const Measure& measure){
                 path.color=i<basePath.levelColors.size()&&!basePath.levelColors[i].empty()?basePath.levelColors[i]:basePath.color;
                 if(visible(path,i))for(int edge: {-1,0,1}){
                     if(edge&&plot.mode<2)continue;
-                    Vec pt=a+Vec{edge*half,0};s.plotSnapPoints[owner].push_back({pt,100*(pt.x-x0)/w,int(i),int(pathIndex),edge});
+                    Vec pt=a+Vec{edge*half,0};s.plotSnapPoints[owner].push_back({pt,100*(pt.x-x0)/w,int(i),int(sourcePath(pathIndex)),edge});
                 }
                 if(plot.mode>=2&&visible(path,i)){
                     segment(a-levelInset,a+levelInset,path,0,true);
@@ -1525,7 +1540,7 @@ Scene makeScene(const Document& d,const Measure& measure){
         if(stacked){
             const auto primary=captions;
             for(const auto& base:primary)for(size_t k=1;k<original.series.size();++k){
-                const auto& method=original.series[k];
+                const auto& method=original.series[sourcePath(k)];
                 if(!method.hasValue(base.index))continue;
                 std::ostringstream number;
                 number.imbue(std::locale::classic());
@@ -1651,7 +1666,9 @@ Scene makeScene(const Document& d,const Measure& measure){
         std::stable_sort(captions.begin(),captions.end(),[](const ValueCaption& a,const ValueCaption& b){return a.path!=b.path?a.path<b.path:a.index<b.index;});
         for(auto& caption:captions){
             if(caption.backing){Primitive backing;backing.type=Primitive::Box;backing.owner=owner;backing.color="#ffffff";backing.filled=true;backing.width=0;backing.points={{caption.box.x-1,caption.box.y-1},{caption.box.x+caption.box.w+1,caption.box.y+caption.box.h+1}};s.items.push_back(backing);}
-            plotText(caption.text,{caption.box.x,caption.box.y},valueFont,caption.color,false,caption.path==0?8:0,int(caption.index));
+            const int path=int(sourcePath(caption.path));
+            s.plotValues.push_back({owner,path,int(caption.index),caption.box});
+            plotText(caption.text,{caption.box.x,caption.box.y},valueFont,caption.color,false,path==0?8:0,int(caption.index));
         }
         // Place the state name after its numeric caption, whose collision solver
         // may have moved the energy below the plotted level.

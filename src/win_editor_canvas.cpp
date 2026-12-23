@@ -368,6 +368,31 @@ void paint(HDC dc,bool reuseScene){std::vector<ui::HelpRegion> regionHelp;const 
         g.DrawLine(&preview,float(begin.x),float(begin.y),float(end.x),float(end.y));
     }
  }
+ drawAlignment(g,accent);
+ if(showFormatting&&tool==Select&&!mechanismConnecting&&!pendingEnergyGap){
+    const auto box=selectionFrame(sc,selection);
+    auto tools=selectionFormattingCommands(formatting);
+    if(formatting.labels())tools.insert(tools.begin(),150);
+    const float width=float(tools.size()*26+6);
+    if(box&&width<cb.Width-12&&!tools.empty()){
+        auto a=screen({box->x,box->y}),b=screen({box->x+box->w,box->y+box->h});
+        float x=std::clamp(float((a.x+b.x-width)/2),cb.X+5,cb.GetRight()-width-5);
+        float y=float(a.y)-44;
+        if(y<cb.Y+4)y=float(b.y)+14;
+        if(y>=cb.Y+4&&y+30<cb.GetBottom()&&a.x<cb.GetRight()&&b.x>cb.X&&a.y<cb.GetBottom()&&b.y>cb.Y){
+            appearance::rounded(g,{x,y,width,30},6,palette.panel);
+            for(int id:tools){
+                const RectF buttonBox{x+3,y+3,24,24};
+                const bool active=id>=selectedBoldCommand&&id<=selectedUnderlineCommand&&
+                    (formatting.commonFace&(1<<(id-selectedBoldCommand)));
+                hits.push_back({id,buttonBox});
+                appearance::rounded(g,buttonBox,4,active?palette.accent:buttonBox.Contains(float(mouse.x),float(mouse.y))?palette.hover:palette.raised);
+                icon(g,id,{x+5,y+5,20,20},active?palette.onAccent:palette.text);
+                x+=26;
+            }
+        }
+    }
+ }
  if(auto* hovered=doc.atom(hoverAtom)){Vec p=screen(hovered->p);Pen pen(accent,1);const float radius=float(isBenzeneTool()?benzenePickRadius:atomPickRadius);g.DrawRectangle(&pen,float(p.x)-radius,float(p.y)-radius,radius*2,radius*2);}if(boxing){Pen p(accent,1);p.SetDashStyle(DashStyleDash);g.DrawRectangle(&p,float(std::min(down.x,mouse.x)),float(std::min(down.y,mouse.y)),float(std::abs(down.x-mouse.x)),float(std::abs(down.y-mouse.y)));}if(drawing){if(tool==Orbital){auto transform=g.Save();g.TranslateTransform(float(origin.x),float(origin.y));g.ScaleTransform(float(zoom),float(zoom));render(g,makeScene(draftOrbital(mouse),measure),false,true);g.Restore(transform);}else if(tool==Arrow||tool==Curve||tool==Fishhook||tool==Straight||tool==Resonance||tool==Interaction){Document preview=doc;preview.objects.push_back(draftArrow(mouse));auto all=makeScene(preview,measure);Scene arrow;for(auto& item:all.items)if(item.owner==-1)arrow.items.push_back(item);auto transform=g.Save();g.TranslateTransform(float(origin.x),float(origin.y));g.ScaleTransform(float(zoom),float(zoom));render(g,arrow,false,true);g.Restore(transform);}else{Pen p(accent,1.5);p.SetDashStyle(DashStyleDash);const auto begin=startAtom?screen(doc.atom(startAtom)->p):down,end=screen(endpoint(mouse));g.DrawLine(&p,float(begin.x),float(begin.y),float(end.x),float(end.y));}}g.Restore(state);
  float rx=float(ww-right);fill(g,{rx,float(top),float(right),float(wh-top-bottom)},palette.panel);const RectF rightClip(rx,89,float(right),float(std::max(0,wh-bottom-89)));
  rightOffset=std::min(rightOffset,std::max(0,(showLayers?737:668)-(wh-bottom)));

@@ -336,7 +336,13 @@ void clean(){
         };
         draw(original,float(box.left),L"정리 전");
         auto title=report.referenceComponents?L"적용 미리보기 · 기준 그림 "+std::to_wstring(report.referenceComponents)+L"개":L"적용 미리보기";
-        draw(revised,float(box.left)+width,title);
+        size_t movedAtoms=0;
+        for(int id:compared){
+            auto* a=before.atom(id);
+            auto* b=doc.atom(id);
+            if(a&&b&&(a->p-b->p).length()>.01)++movedAtoms;
+        }
+        draw(revised,float(box.left)+width,title+L" · 이동 "+std::to_wstring(movedAtoms)+L"개");
     };
     auto result=ui::form(win,L"구조 정리 · 미리보기",{
         {L"정리 방식","0",false,{L"권장 · 일치하는 고리 기준 그림 + 2D 정리",L"원본 형태·방향 우선 / 크기 맞춤",L"2D 결합·고리 정리"}},

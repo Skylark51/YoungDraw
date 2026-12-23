@@ -181,6 +181,7 @@ struct EnergyPlot {
     bool showXAxis=true,showYAxis=true;
     bool showYTicks=true,energyAtTop=false;
     bool shortYAxis=false,stackFunctionals=false;
+    int referencePath=0; // Source column for stacked comparisons.
     bool yUnitParenthetical=false; // Default is quantity divided by the unit.
     Vec legendOffset; // Offset from the automatic legend position, in points.
     bool boldLevels=false; // Keep plateau strokes at their original weight in thin mode.

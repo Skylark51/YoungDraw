@@ -10,6 +10,8 @@ Vec clickBondEndpoint(int atom,Vec pointer);
 int objectAt(Vec p);
 int drawingItemAt(Vec p);
 bool pickSlot(Vec p);
+std::optional<yd::Rect> selectionFrame(const Scene& sc,const std::vector<int>& ids);
+void drawAlignment(Graphics& g,Color color);
 void updateDrag();
 void cancel();
 void mouseDown(Vec p);

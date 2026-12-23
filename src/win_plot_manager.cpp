@@ -23,6 +23,7 @@ namespace yd::editor {
 HWND plotManagerWindow=nullptr;
 namespace {
 constexpr int tabFirst=4000,slotControl=4200,sideControl=4201,panelBack=4400,pathControl=4401,verticalBranch=4402,distributeStages=4403,dataFont=4404,photoExcitation=4405;
+constexpr int graphPresetsAction=4491;
 constexpr int editStructure=4300,pasteStructure=4301,fileStructure=4302,sizeStructure=4303,removeStructure=4304,structureBorder=4305;
 constexpr int axesManager=4406;
 constexpr int pathLabel=4407;
@@ -41,7 +42,7 @@ const std::vector<std::vector<Card>> pages={
     {{133,133,L"경로 스타일",L"이름·색·선·표식"},{142,142,L"구간별 색상",L"준위·연결선 색"},{137,137,L"그래프 설정",L"제목·크기·표시"},{plotFontCommand,253,L"글꼴·스타일",L"글꼴·굵게·기울임"},{138,138,L"출판용 정돈",L"비율·배치 자동 정리"},{241,241,L"데이터 값 크기",L"에너지 숫자"},{plotLegendCommand,plotLegendCommand,L"범례 관리",L"표시·글자·위치"}},
     {{plotAnnotationsCommand,236,L"TS·이름 위치",L"미리보기에서 상태 클릭"},{addEnergyGapCommand,237,L"에너지 갭",L"추가·배치·글꼴·색상"},{151,151,L"스핀 교차점",L"교차 에너지·라벨"},{photoExcitation,4405,L"광여기 hν",L"빛에 의한 준위 전이"}},
     {{editStructure,186,L"구조 그리기·편집",L"선택한 위·아래 영역"},{pasteStructure,123,L"구조 붙여넣기",L"클립보드에서 삽입"},{fileStructure,124,L"구조 파일 삽입",L"CDXML·이미지 파일"},{sizeStructure,165,L"구조 크기",L"선택 구조 확대·축소"},{removeStructure,144,L"구조 제거",L"선택 영역만 비우기"},{structureBorder,4305,L"사각형 테두리",L"표시·색상·여백·굵기"}},
-    {{244,244,L"곡선 굵기",L"경로 선 굵기"},{245,245,L"그림 선 굵기",L"선택 후 + / - 조절"},{plotWaveWidthCommand,250,L"물결 관리",L"물결 굵기·곡선 간격"}}
+    {{graphPresetsAction,138,L"논문용 서식",L"최근·사용자 프리셋"},{244,244,L"곡선 굵기",L"경로 선 굵기"},{245,245,L"그림 선 굵기",L"선택 후 + / - 조절"},{plotWaveWidthCommand,250,L"물결 관리",L"물결 굵기·곡선 간격"}}
 };
 struct Manager{
     HWND window=nullptr;int owner=0,page=0;bool busy=false;
@@ -128,6 +129,7 @@ struct Manager{
                     const auto& restored=saved->second;
                     base.states=restored.states;base.series=restored.series;base.crossings=restored.crossings;
                     base.width=restored.width;
+                    base.referencePath=restored.referencePath;
                 }else if(sources!=lastSources){
                     std::vector<size_t> paths;
                     for(size_t i=1;i<sources.size();++i){
@@ -170,6 +172,7 @@ struct Manager{
             }catch(const std::exception& error){return ui::wide(error.what());}
         });
         if(!grid)throw std::runtime_error("데이터 표를 열 수 없습니다.");
+        ui::setEnergyPasteUnit(grid,original.unit);
         ui::setEmbeddedTableGapConnection(grid,[this](bool toggle){
             auto* current=graph();if(!current)return false;
             if(toggle&&!doc.isLocked(owner)){
@@ -707,6 +710,7 @@ struct Manager{
         if(action==104||action==105){command(action);targets();InvalidateRect(window,nullptr,FALSE);for(auto h:cards)InvalidateRect(h,nullptr,FALSE);return;}
         if(!graph())throw std::runtime_error("편집할 그래프가 없습니다.");if(doc.isLocked(owner))throw std::runtime_error("그래프 잠금을 해제한 뒤 편집하세요.");
         selection={owner};
+        if(action==graphPresetsAction){graphPresets(owner);return;}
         if(action==137){plotSettings(owner,true);return;}
         if(action==axesManager){const int tab=axisInitialTab;axisInitialTab=-1;editPlotAxes(owner,tab);return;}
         if(action==verticalBranch){openVerticalBranch();return;}
@@ -733,7 +737,7 @@ LRESULT CALLBACK managerProc(HWND h,UINT message,WPARAM wp,LPARAM lp){
     if(message==WM_NCCREATE){self=static_cast<Manager*>(reinterpret_cast<CREATESTRUCTW*>(lp)->lpCreateParams);self->window=h;SetWindowLongPtrW(h,GWLP_USERDATA,reinterpret_cast<LONG_PTR>(self));}
     if(!self)return DefWindowProcW(h,message,wp,lp);
     switch(message){
-    case WM_CREATE:{ui::enableButtonHelp();self->font=CreateFontW(-14,0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,0,0,ANTIALIASED_QUALITY,0,ui::interfaceFont());const wchar_t* tabs[]={L"그래프·축·데이터",L"색·선·글자",L"반응·주석",L"구조",L"굵기·물결"};for(int i:pageOrder)self->button(tabFirst+i,tabs[i]);self->button(previewOut,L"−");self->button(previewIn,L"+");self->button(previewFit,L"전체 보기");self->button(136,L"자석 배치");self->button(104,L"실행 취소");self->button(105,L"다시 실행");self->button(IDCANCEL,L"닫기");self->button(panelBack,L"확인");self->button(distributeStages,L"자동 균등 배치");self->button(dataFont,L"글자 크기");
+    case WM_CREATE:{ui::enableButtonHelp();self->font=CreateFontW(-14,0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,0,0,ANTIALIASED_QUALITY,0,ui::interfaceFont());const wchar_t* tabs[]={L"그래프·축·데이터",L"색·선·글자",L"반응·주석",L"구조",L"굵기·물결·서식"};for(int i:pageOrder)self->button(tabFirst+i,tabs[i]);self->button(previewOut,L"−");self->button(previewIn,L"+");self->button(previewFit,L"전체 보기");self->button(136,L"자석 배치");self->button(104,L"실행 취소");self->button(105,L"다시 실행");self->button(IDCANCEL,L"닫기");self->button(panelBack,L"확인");self->button(distributeStages,L"자동 균등 배치");self->button(dataFont,L"글자 크기");
         auto path=CreateWindowW(L"COMBOBOX",L"",WS_CHILD|WS_TABSTOP|CBS_DROPDOWNLIST|WS_VSCROLL,
             0,0,170,180,h,reinterpret_cast<HMENU>(INT_PTR(pathControl)),nullptr,nullptr);
         SendMessageW(path,WM_SETFONT,(WPARAM)self->font,TRUE);ui::themeCombo(path);

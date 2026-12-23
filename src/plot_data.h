@@ -34,6 +34,8 @@ std::string energyTickLabel(double value,double step);
 std::vector<EnergyRow> parseEnergyTable(const std::string& csv);
 std::string energyTable(const EnergyPlot& plot);
 void setEnergyData(EnergyPlot& plot,const std::vector<EnergyRow>& rows,bool preserveMarkers=false,std::vector<int>* stateMapping=nullptr);
+std::optional<double> kilojoulesPerUnit(const std::string& unit);
+std::vector<std::string> importEnergyHeaders(std::vector<std::vector<std::string>>& rows,const std::string& targetUnit);
 bool validEnergyGridValue(const std::string& text);
 std::string energyCellText(const EnergySeries& path,size_t index,const std::string& fallback);
 // Build a candidate before changing the document. Blank labels/energies and empty rows are valid; missing energies stay absent. Columns: state, one per path.

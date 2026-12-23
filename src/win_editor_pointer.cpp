@@ -283,6 +283,68 @@ static bool beginArrowHandle(const Scene& sc,Vec p){
     redraw();
     return true;
 }
+std::optional<yd::Rect> selectionFrame(const Scene& sc,const std::vector<int>& ids){
+    std::optional<yd::Rect> frame;
+    for(int id:ids){
+        yd::Rect box;
+        if(auto it=sc.objectBounds.find(id);it!=sc.objectBounds.end())box=it->second;
+        else if(auto* a=doc.atom(id))box={a->p.x,a->p.y,0,0};
+        else continue;
+        if(!frame){frame=box;continue;}
+        auto& b=*frame;
+        const double x=std::min(b.x,box.x),y=std::min(b.y,box.y);
+        b={x,y,std::max(b.x+b.w,box.x+box.w)-x,std::max(b.y+b.h,box.y+box.h)-y};
+    }
+    return frame;
+}
+namespace {
+struct Alignment {
+    std::optional<yd::Rect> moving;
+    std::vector<yd::Rect> targets;
+    std::optional<double> x,y;
+};
+Alignment alignment;
+void beginAlignment(){
+    alignment={};
+    if(!guides||selection.empty())return;
+    // Moving a single node or a bond is a geometry edit.
+    if(selection.size()==1&&(doc.atom(selection.front())||doc.bond(selection.front())))return;
+    const auto& sc=sceneForPaint(true);
+    alignment.moving=selectionFrame(sc,selection);
+    if(!alignment.moving)return;
+    std::set<int> visited(selection.begin(),selection.end());
+    for(const auto& a:doc.atoms)if(!visited.count(a.id)){
+        auto group=doc.component(a.id);
+        const bool overlaps=std::any_of(group.begin(),group.end(),[&](int id){return visited.count(id)>0;});
+        visited.insert(group.begin(),group.end());
+        if(!overlaps)if(auto box=selectionFrame(sc,group))alignment.targets.push_back(*box);
+    }
+    for(const auto& [id,b]:sc.objectBounds)
+        if(!visited.count(id)&&!doc.bond(id)&&!doc.atom(id))alignment.targets.push_back(b);
+}
+Vec alignDrag(Vec delta){
+    alignment.x.reset();alignment.y.reset();
+    if(!alignment.moving||!guides||(GetKeyState(VK_MENU)&0x8000))return delta;
+    const auto b=*alignment.moving;
+    double dx=5/zoom,dy=5/zoom;
+    const bool constrained=(GetKeyState(VK_SHIFT)&0x8000)!=0;
+    for(const auto& t:alignment.targets)for(double f:{0.,.5,1.}){
+        const double x=t.x+t.w*f,y=t.y+t.h*f;
+        const double mx=x-(b.x+b.w*f+delta.x),my=y-(b.y+b.h*f+delta.y);
+        if((!constrained||delta.x!=0)&&std::abs(mx)<std::abs(dx)){dx=mx;alignment.x=x;}
+        if((!constrained||delta.y!=0)&&std::abs(my)<std::abs(dy)){dy=my;alignment.y=y;}
+    }
+    if(alignment.x)delta.x+=dx;
+    if(alignment.y)delta.y+=dy;
+    return delta;
+}
+}
+void drawAlignment(Graphics& g,Color color){
+    if(!dragging||!guides)return;
+    Pen pen(color,1.f);pen.SetDashStyle(DashStyleDash);
+    if(alignment.x){const float x=float(screen({*alignment.x,0}).x);g.DrawLine(&pen,x,float(top),x,float(wh-bottom));}
+    if(alignment.y){const float y=float(screen({0,*alignment.y}).y);g.DrawLine(&pen,float(left),y,float(ww-right),y);}
+}
 void updateDrag(){
     if(!dragging)return;Vec delta=(mouse-down)*(1/zoom);if(GetKeyState(VK_SHIFT)&0x8000)delta=std::abs(delta.x)>std::abs(delta.y)?Vec{delta.x,0}:Vec{0,delta.y};
     if((mouse-down).length()<=2&&!moved)return;moved=true;
@@ -316,10 +378,10 @@ void updateDrag(){
     }
     if(annotationDrag){auto* a=doc.atom(annotationDrag);a->annotationManual=true;a->annotationOffset=annotationStart+delta-a->p;return;}
     if(curveHandle>=0){for(auto& o:doc.objects)if(o.id==curveOwner){o.points[size_t(curveHandle)]=o.points[size_t(curveHandle)]+delta;}return;}
-    if(copyDrag){auto fragment=selectedDocument();int first=doc.nextId;doc.append(fragment);selection.clear();for(int id:doc.allIds())if(id>=first)selection.push_back(id);copyDrag=false;dragBase=doc;}doc.translate(selection,delta);
+    if(copyDrag){auto fragment=selectedDocument();int first=doc.nextId;doc.append(fragment);selection.clear();for(int id:doc.allIds())if(id>=first)selection.push_back(id);copyDrag=false;dragBase=doc;}doc.translate(selection,alignDrag(delta));
 }
-void cancel(){cancelToolHold();cancelStageCopy();mechanismConnecting=mechanismConnectionDrag=false;connectionEdge=-1;selectedCycleOwner=0;selectedCycleArrow=-1;snapPlot=0;snapStart.reset();pendingEnergyGap.reset();if(dragging){doc=dragBefore;if(rotationDrag||!dragSelection.empty())selection=dragSelection;}rotationDrag.reset();dragSelection.clear();energyDrag.reset();stageArrowDrag.reset();drawing=dragging=boxing=panning=rightPanning=false;curveHandle=-1;annotationDrag=0;crossingDrag.reset();gapDrag.reset();plotLevelDrag.reset();plotAxisDrag.reset();stagePositionDrag.reset();ReleaseCapture();redraw();}
-void mouseDown(Vec p){hideTooltip();for(auto& h:hits)if((h.id==150||h.id==156)&&h.box.Contains(float(p.x),float(p.y))){command(h.id);return;}if(!finishInline(true))return;for(auto& h:hits)if(h.box.Contains(float(p.x),float(p.y))){if(showDrawingToolOptions(h.id,{h.box.GetRight(),h.box.Y}))return;if(!beginToolHold(h.id,p))command(h.id);return;}if(!canvas(p))return;SetFocus(win);if(canvas(p)){
+void cancel(){alignment={};cancelToolHold();cancelStageCopy();mechanismConnecting=mechanismConnectionDrag=false;connectionEdge=-1;selectedCycleOwner=0;selectedCycleArrow=-1;snapPlot=0;snapStart.reset();pendingEnergyGap.reset();if(dragging){doc=dragBefore;if(rotationDrag||!dragSelection.empty())selection=dragSelection;}rotationDrag.reset();dragSelection.clear();energyDrag.reset();stageArrowDrag.reset();drawing=dragging=boxing=panning=rightPanning=false;curveHandle=-1;annotationDrag=0;crossingDrag.reset();gapDrag.reset();plotLevelDrag.reset();plotAxisDrag.reset();stagePositionDrag.reset();ReleaseCapture();redraw();}
+void mouseDown(Vec p){alignment={};hideTooltip();for(auto& h:hits)if((h.id==150||h.id==156)&&h.box.Contains(float(p.x),float(p.y))){command(h.id);return;}if(!finishInline(true))return;for(auto& h:hits)if(h.box.Contains(float(p.x),float(p.y))){if(showDrawingToolOptions(h.id,{h.box.GetRight(),h.box.Y}))return;if(!beginToolHold(h.id,p))command(h.id);return;}if(!canvas(p))return;SetFocus(win);if(canvas(p)){
     const Vec at=world(p);int hit=atomHit(at);if(!hit)hit=doc.bondAt(at,5/zoom);if(!hit)hit=objectAt(at);
     if(plot(hit)){sidebarPage=1;showLayers=false;}
     else if(reaction(hit)){sidebarPage=0;showLayers=false;}
@@ -394,7 +456,7 @@ void mouseDown(Vec p){hideTooltip();for(auto& h:hits)if((h.id==150||h.id==156)&&
         energyDrag=target;dragBefore=doc;dragging=true;moved=copyDrag=false;targetContainer=0;
         SetCapture(win);status=L"에너지 값을 구조나 구조 아래로 드래그하세요. Esc: 취소";redraw();return;
     }
-    bool imageHit=false;for(auto& o:doc.objects)if(o.id==oid&&o.kind==ObjectKind::Image)imageHit=true;if(!aid&&!bid&&!imageHit&&!groupedObject(oid)&&pickSlot(w))return;targetContainer=0;int id=aid?aid:bid?bid:oid;bool shift=(GetKeyState(VK_SHIFT)&0x8000)!=0;if(id){if(shift){auto members=groupedSelection({id});if(contains(selection,id))selection.erase(std::remove_if(selection.begin(),selection.end(),[&](int member){return contains(members,member);}),selection.end());else{selection.insert(selection.end(),members.begin(),members.end());selection=groupedSelection(selection);}}else if(!contains(selection,id)){selection=groupedSelection({id});}if(!selection.empty()){dragSelection=selection;dragBefore=doc;dragBase=doc;dragging=true;moved=false;copyDrag=(GetKeyState(VK_CONTROL)&0x8000)!=0;SetCapture(win);}}else{if(!shift)selection.clear();boxing=true;SetCapture(win);}redraw();return;}
+    bool imageHit=false;for(auto& o:doc.objects)if(o.id==oid&&o.kind==ObjectKind::Image)imageHit=true;if(!aid&&!bid&&!imageHit&&!groupedObject(oid)&&pickSlot(w))return;targetContainer=0;int id=aid?aid:bid?bid:oid;bool shift=(GetKeyState(VK_SHIFT)&0x8000)!=0;if(id){if(shift){auto members=groupedSelection({id});if(contains(selection,id))selection.erase(std::remove_if(selection.begin(),selection.end(),[&](int member){return contains(members,member);}),selection.end());else{selection.insert(selection.end(),members.begin(),members.end());selection=groupedSelection(selection);}}else if(!contains(selection,id)){selection=groupedSelection({id});}if(!selection.empty()){dragSelection=selection;dragBefore=doc;dragBase=doc;beginAlignment();dragging=true;moved=false;copyDrag=(GetKeyState(VK_CONTROL)&0x8000)!=0;SetCapture(win);}}else{if(!shift)selection.clear();boxing=true;SetCapture(win);}redraw();return;}
  if(tool==AtomTool){
     // Bond clicks must not fall through to the bond drawing/change gesture.
     if(!aid&&(bid||oid))return;

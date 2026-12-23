@@ -10,6 +10,8 @@
 #include "win_dialogs.h"
 #include "win_ui.h"
 #include <sstream>
+#include <iomanip>
+#include "win_editor_pointer.h"
 
 namespace yd::editor {
 
@@ -121,7 +123,7 @@ bool stepPlotAppearance(int id,int action,int steps){
     history.checkpoint(doc);setPlotNumber(*graph,field,next);changed();
     return true;
 }
-static std::optional<double> kilojoulesPerUnit(const std::string& unit);
+
 static std::string energyTitleChoice(const EnergyPlot& plot){return plot.yLabel=="ΔE"?"1":plot.yLabel=="ΔG"?"2":"0";}
 
 struct ManagedAxisFields {
@@ -405,15 +407,131 @@ void publicationLayout(int id){
     relocatePlot(original,fitted);*plot(id)=std::move(fitted);history.checkpoint(before);
     status=L"출판용 비율과 자동 글자 크기를 적용했습니다. Ctrl+Z로 되돌릴 수 있습니다.";changed();fit();
 }
-static std::optional<double> kilojoulesPerUnit(const std::string& unit){
-    if(unit=="kcal/mol"||unit=="kcal mol^{-1}"||unit==ui::utf8(L"kcal mol⁻¹"))return 4.184;
-    if(unit=="kJ/mol"||unit=="kJ mol^{-1}"||unit==ui::utf8(L"kJ mol⁻¹"))return 1.;
-    if(unit=="eV")return 96.4853321233;
-    return {};
+
+namespace {
+constexpr wchar_t graphStyleKey[]=L"Software\\YoungDraw\\GraphStyles";
+std::string graphStyle(const EnergyPlot& p){
+    std::ostringstream data;
+    data.imbue(std::locale::classic());
+    data.precision(17);
+    data<<p.axisFontSize<<' '<<p.tickFontSize<<' '<<p.valueFontSize<<' '<<p.energyLabelFontSize
+        <<' '<<p.thinLines<<' '<<p.boldLevels<<' '<<p.shortYAxis<<' '<<p.energyAtTop
+        <<' '<<p.showYTicks<<' '<<p.valueGap<<' '<<p.xAxisWidth<<' '<<p.yAxisWidth
+        <<' '<<p.curveWidth<<' '<<p.showXAxis<<' '<<p.showYAxis<<' '<<p.fontFace<<' '<<std::quoted(p.fontFamily);
+    return data.str();
+}
+bool saveGraphStyle(const wchar_t* slot,const EnergyPlot& p){
+    const auto data=ui::wide(graphStyle(p));
+    return RegSetKeyValueW(HKEY_CURRENT_USER,graphStyleKey,slot,REG_SZ,data.c_str(),
+        DWORD((data.size()+1)*sizeof(wchar_t)))==ERROR_SUCCESS;
+}
+bool loadGraphStyle(const wchar_t* slot,EnergyPlot& p){
+    wchar_t text[1024]={};DWORD bytes=sizeof(text);
+    if(RegGetValueW(HKEY_CURRENT_USER,graphStyleKey,slot,RRF_RT_REG_SZ,nullptr,text,&bytes)!=ERROR_SUCCESS)return false;
+    std::istringstream data(ui::utf8(text));
+    data.imbue(std::locale::classic());
+    if(!(data>>p.axisFontSize>>p.tickFontSize>>p.valueFontSize>>p.energyLabelFontSize
+        >>p.thinLines>>p.boldLevels>>p.shortYAxis>>p.energyAtTop>>p.showYTicks
+        >>p.valueGap>>p.xAxisWidth>>p.yAxisWidth>>p.curveWidth>>p.showXAxis>>p.showYAxis>>p.fontFace>>std::quoted(p.fontFamily)))return false;
+    for(double size:{p.axisFontSize,p.tickFontSize,p.valueFontSize,p.energyLabelFontSize})
+        if(size!=0&&(size<4||size>72))return false;
+    return p.valueGap>=0&&p.valueGap<=200&&p.xAxisWidth>=0&&p.xAxisWidth<=100&&
+        p.yAxisWidth>=0&&p.yAxisWidth<=100&&p.curveWidth>=0&&p.curveWidth<=100&&p.fontFace>=-1&&p.fontFace<=3;
+}
+}
+void graphPresets(int id){
+    if(!plot(id)||doc.isLocked(id))return;
+    const auto original=*plot(id);
+    const wchar_t* slots[]={L"Recent",L"User1",L"User2",L"User3"};
+    std::vector<std::wstring> options={L"현재 서식",L"논문 · 단일 칼럼",L"논문 · 넓은 비교 그림",L"논문 · 짧은 에너지 축"};
+    std::vector<EnergyPlot> styles(4,original);
+    for(int i=1;i<=3;++i){
+        auto& style=styles[i];
+        style.thinLines=true;style.boldLevels=i==2;
+        style.axisFontSize=style.energyLabelFontSize=i==2?12:10;
+        style.tickFontSize=style.valueFontSize=i==2?10:8;
+        style.shortYAxis=i==3;style.energyAtTop=false;style.showYTicks=i!=3;
+        style.valueGap=i==2?4:2;style.curveWidth=i==2?1.6:1.1;
+        style.showXAxis=style.showYAxis=true;
+        style.xAxisWidth=style.yAxisWidth=i==2?1.2:.8;
+    }
+    for(int i=0;i<4;++i){
+        auto style=original;
+        if(loadGraphStyle(slots[i],style)){
+            options.push_back(i?L"사용자 "+std::to_wstring(i):L"최근 적용 서식");
+            styles.push_back(std::move(style));
+        }
+    }
+    auto preview=[&](const std::vector<std::string>& v)->std::wstring{
+        *plot(id)=styles.at(std::stoul(v[0]));redraw();UpdateWindow(win);return {};
+    };
+    auto answer=ui::form(win,L"논문용 그래프 서식",{
+        {L"서식 미리보기","0",false,options},
+        {L"현재 결과 저장 (기존 슬롯 교체)","0",false,{L"저장 안 함",L"사용자 1",L"사용자 2",L"사용자 3"}}},preview);
+    *plot(id)=original;redraw();
+    if(!answer)return;
+    const int slot=std::stoi(answer->at(1));
+    const auto& style=styles.at(std::stoul(answer->at(0)));
+    if(slot&&!saveGraphStyle(slots[slot],style))throw std::runtime_error("사용자 서식을 저장하지 못했습니다.");
+    if(graphStyle(original)!=graphStyle(style)){history.checkpoint(doc);*plot(id)=style;changed();}
+    if(!saveGraphStyle(slots[0],style))status=L"최근 서식을 저장하지 못했습니다.";
+}
+
+bool editPlotAt(Vec at){
+    const auto& sc=sceneForPaint(true);
+    const auto point=world(at);
+    auto editValue=[&](int id,int path,int state){
+        if(!finishInline(true))return;
+        cancel();selection={id};
+        auto* graph=plot(id);
+        if(!graph||doc.isLocked(id))return;
+        const auto& row=graph->states.at(state);
+        const auto name=graph->series.empty()?L"에너지":ui::wide(graph->series.at(path).name);
+        const double value=graph->series.empty()?row.energy:graph->series.at(path).values.at(state);
+        auto result=ui::form(win,L"준위 편집 · "+ui::wide(row.label),{
+            {name+L" ("+ui::wide(graph->unit)+L")",number(value)}});
+        if(!result||result->front()==number(value))return;
+        auto next=*plot(id);
+        setPlotEnergy(next,path,state,numeric(result->front(),-1e6,1e6));
+        history.checkpoint(doc);*plot(id)=std::move(next);changed();
+    };
+    for(auto i=sc.plotValues.rbegin();i!=sc.plotValues.rend();++i){
+        const auto& b=i->bounds;
+        if(!doc.isLocked(i->owner)&&point.x>=b.x&&point.x<=b.x+b.w&&point.y>=b.y&&point.y<=b.y+b.h){
+            if(i->path==0)return false; // Keep the existing inline editor.
+            editValue(i->owner,i->path,i->state);return true;
+        }
+    }
+    if(textAt(point)||atomHit(point)||doc.bondAt(point,4/zoom))return false;
+    for(const auto& [id,points]:sc.plotSnapPoints){
+        if(doc.isLocked(id))continue;
+        for(const auto& q:points){
+            if(q.edge!=0)continue;
+            if(std::abs(point.y-q.p.y)>4/zoom)continue;
+            double half=0;
+            for(const auto& end:points)if(end.state==q.state&&end.path==q.path&&end.edge)
+                half=std::max(half,std::abs(end.p.x-q.p.x));
+            if(std::abs(point.x-q.p.x)<=half+4/zoom){
+                editValue(id,q.path,q.state);return true;
+            }
+        }
+    }
+    for(const auto& [id,a]:sc.plotAxes){
+        auto* graph=plot(id);if(!graph||doc.isLocked(id))continue;
+        const bool x=graph->showXAxis&&std::abs(point.y-a.origin.y)<=4/zoom&&point.x>=a.origin.x&&point.x<=a.xEnd.x;
+        const bool y=graph->showYAxis&&std::abs(point.x-a.origin.x)<=4/zoom&&point.y>=a.yEnd.y&&point.y<=a.origin.y;
+        if(x||y){
+            const int owner=id;
+            if(!finishInline(true))return true;
+            cancel();selection={owner};sidebarPage=1;openPlotAxesManager(owner,x?0:1);return true;
+        }
+    }
+    return false;
 }
 void plotSettings(int id,bool generalOnly){auto* p=plot(id);if(!p)throw std::runtime_error("에너지 그래프를 선택하세요.");EnergyPlot original=*p;Document before=doc;
     auto update=[&](const std::vector<std::string>& v)->std::wstring{try{EnergyPlot p=original;p.title=v[0];p.unit=v[1]==ui::utf8(L"kcal mol⁻¹")?"kcal mol^{-1}":v[1];p.xLabel=v[2];p.yLabel=v[3];p.xColor=colorValue(v[4]);p.yColor=colorValue(v[5]);auto size=values(v[6]);if(size.size()!=2||size[0]<180||size[1]<140||size[0]>4000||size[1]>4000)return L"크기는 180×140 ~ 4000×4000 pt로 입력하세요.";p.width=size[0];p.height=size[1];p.mode=std::stoi(v[7]);p.stackFunctionals=v[8]=="2";p.showValues=v[8]!="0";p.yTickStep=v[9].empty()?0:numeric(v[9],0);p.yMin=v[10].empty()?std::optional<double>{}:numeric(v[10]);p.yMax=v[11].empty()?std::optional<double>{}:numeric(v[11]);
  p.valueGap=numeric(v[24],0,200);
+ p.referencePath=std::stoi(v[25]);
  p.axisFontSize=numeric(v[12],0,72);p.tickFontSize=numeric(v[13],0,72);p.valueFontSize=numeric(v[14],0,72);p.energyLabelFontSize=numeric(v[15],0,72);p.thinLines=v[16]=="1";p.boldLevels=v[17]=="1";
  for(double font:{p.axisFontSize,p.tickFontSize,p.valueFontSize,p.energyLabelFontSize})if(font>0&&font<4)return L"글자 크기는 0(자동) 또는 4~72 pt로 입력하세요.";
  if(v[18]=="1"&&p.unit!=original.unit){
@@ -433,7 +551,7 @@ void plotSettings(int id,bool generalOnly){auto* p=plot(id);if(!p)throw std::run
  if((xStroke<0&&xStroke!=-1)||(yStroke<0&&yStroke!=-1))return L"축은 0(숨김), -1(자동) 또는 양수 굵기로 입력하세요.";
  p.showXAxis=xStroke!=0;p.xAxisWidth=std::max(0.,xStroke);p.showYAxis=yStroke!=0;p.yAxisWidth=std::max(0.,yStroke);p.showYTicks=v[19]=="1";p.shortYAxis=v[20]=="2";p.energyAtTop=v[20]=="1";
  energyAxis(p);if(p.yTickStep>0&&(p.yTickStep<1e-9||energyAxis(p).step>p.yTickStep*1.001))return L"y축 눈금이 너무 촘촘합니다. 더 큰 간격을 입력하세요.";doc=before;relocatePlot(original,p);*plot(id)=p;redraw();UpdateWindow(win);return {};}catch(const std::exception& e){return ui::wide(e.what());}};
-    std::vector<ui::Field> fields={{L"제목",p->title,false,{},false,4,true},{L"에너지 단위 (선택 / 직접 입력)",p->unit=="kcal mol^{-1}"?ui::utf8(L"kcal mol⁻¹"):p->unit,false,{L"kcal/mol",L"kcal mol⁻¹",L"kJ/mol",L"eV"},false,4,true,true},{L"x축 (위·아래첨자 버튼)",p->xLabel,false,{},false,4,true},{L"y축 (위·아래첨자 버튼)",p->yLabel,false,{},false,4,true},{L"x축 글자색",p->xColor,false,{},true},{L"y축 글자색",p->yColor,false,{},true},{L"너비 / 높이 (pt)",number(p->width)+" "+number(p->height)},{L"그래프 형태",std::to_string(p->mode),false,{L"부드러운 곡선",L"직선",L"에너지 준위 (점선 연결)",L"평평한 준위와 직선",L"독립 에너지 준위"}},{L"에너지 값 표시",p->stackFunctionals&&p->showValues?"2":p->showValues?"1":"0",false,{L"아니요",L"예",L"Functional별 병기 (첫 열 기준)"}},{L"y축 눈금 간격 (0: 자동)",number(p->yTickStep)},
+    std::vector<ui::Field> fields={{L"제목",p->title,false,{},false,4,true},{L"에너지 단위 (선택 / 직접 입력)",p->unit=="kcal mol^{-1}"?ui::utf8(L"kcal mol⁻¹"):p->unit,false,{L"kcal/mol",L"kcal mol⁻¹",L"kJ/mol",L"eV"},false,4,true,true},{L"x축 (위·아래첨자 버튼)",p->xLabel,false,{},false,4,true},{L"y축 (위·아래첨자 버튼)",p->yLabel,false,{},false,4,true},{L"x축 글자색",p->xColor,false,{},true},{L"y축 글자색",p->yColor,false,{},true},{L"너비 / 높이 (pt)",number(p->width)+" "+number(p->height)},{L"그래프 형태",std::to_string(p->mode),false,{L"부드러운 곡선",L"직선",L"에너지 준위 (점선 연결)",L"평평한 준위와 직선",L"독립 에너지 준위"}},{L"에너지 값 표시",p->stackFunctionals&&p->showValues?"2":p->showValues?"1":"0",false,{L"아니요",L"예",L"Functional별 병기"}},{L"y축 눈금 간격 (0: 자동)",number(p->yTickStep)},
  {L"y축 최솟값 (빈칸: 자동)",p->yMin?number(*p->yMin):""},{L"y축 최댓값 (빈칸: 자동)",p->yMax?number(*p->yMax):""},
  {L"x축·그래프 제목 (pt, 0: 자동)",number(p->axisFontSize)},{L"눈금·상태 이름 (pt, 0: 자동)",number(p->tickFontSize)},{L"데이터 값 크기 (pt, 0: 자동)",number(p->valueFontSize)},{L"에너지 축 제목 (pt, 0: 자동)",number(p->energyLabelFontSize)},{L"그래프 두께",p->thinLines?"1":"0",false,{L"굵게 (기존)",L"얇게 (선·축·글자)"}},{L"평평한 준위선만 굵게",p->boldLevels?"1":"0",false,{L"아니요 (그래프 두께에 맞춤)",L"예 (기존 굵은 두께 유지)"}},
  {L"단위를 바꿀 때","0",false,{L"단위 표시만 변경",L"에너지와 축 수치도 변환"}},
@@ -443,10 +561,14 @@ void plotSettings(int id,bool generalOnly){auto* p=plot(id);if(!p)throw std::run
  {L"Y축 (pt, 0: 숨김, -1: 자동)",number(p->showYAxis?(p->yAxisWidth>0?p->yAxisWidth:-1):0)},
  {L"에너지 표기",energyTitleChoice(*p),false,{L"직접 입력한 제목",L"ΔE · 에너지",L"ΔG · 자유 에너지"}},{L"에너지 값과 곡선 간격 (pt)",number(p->valueGap)}};
     fields[23].choiceUpdate=ui::ChoiceUpdate{3,{std::nullopt,"ΔE","ΔG"}};
+    std::vector<std::wstring> paths;
+    for(const auto& series:original.series)paths.push_back(std::to_wstring(paths.size()+1)+L" · "+ui::wide(series.name));
+    if(paths.empty())paths.push_back(L"기본 경로");
+    fields.push_back({L"병기 기준 열",std::to_string(size_t(original.referencePath)<paths.size()?original.referencePath:0),false,paths});
     fields[23].quickChoices={{1,L"ΔE"},{2,L"ΔG"}};
     auto r=ui::form(win,generalOnly?L"그래프 설정":L"그래프·축 설정",fields,update,
- generalOnly?std::vector<std::pair<std::wstring,std::vector<size_t>>>{{L"기본",{0,6}},{L"데이터 값",{8,14,24}},{L"선 스타일",{16,17}}}:
-      std::vector<std::pair<std::wstring,std::vector<size_t>>>{{L"기본",{0,23,1,18,6}},{L"축",{2,3,9,10,11}},{L"축 표시",{21,22,19,20}},{L"글자",{4,5,8,12,13,14,15,24}},{L"선 스타일",{7,16,17}}});if(r){if(toNative(doc)!=toNative(before)){history.checkpoint(before);changed();}}else{doc=before;redraw();}
+ generalOnly?std::vector<std::pair<std::wstring,std::vector<size_t>>>{{L"기본",{0,6}},{L"데이터 값",{8,25,14,24}},{L"선 스타일",{16,17}}}:
+      std::vector<std::pair<std::wstring,std::vector<size_t>>>{{L"기본",{0,23,1,18,6}},{L"축",{2,3,9,10,11}},{L"축 표시",{21,22,19,20}},{L"글자",{4,5,8,25,12,13,14,15,24}},{L"선 스타일",{7,16,17}}});if(r){if(toNative(doc)!=toNative(before)){history.checkpoint(before);changed();}saveGraphStyle(L"Recent",*plot(id));}else{doc=before;redraw();}
 }
 std::optional<PendingEnergyGap> pendingEnergyGap;
 namespace {

@@ -4,6 +4,7 @@
 #include "win_dialog_style.h"
 #include "win_scripts.h"
 #include "scene.h"
+#include "plot_data.h"
 #include <commctrl.h>
 #include <algorithm>
 #include <set>
@@ -23,6 +24,7 @@ struct Grid {
     TableColumnEdit columnEdit;
     TableReadback readback;
     TableStructurePreview structurePreview;
+    std::optional<std::string> energyUnit;
     std::function<bool(bool)> gapConnection;
     std::vector<size_t> sourceColumns;
     std::vector<std::wstring> originalColumns;
@@ -72,7 +74,7 @@ bool validate(Grid& g){
         else if(g.preview)error=g.preview(g.stages||g.reactionStages?populatedRows(g):g.rows);
     }catch(const std::exception& e){error=wide(e.what());}
     if(error.empty()&&g.readback){auto rows=g.readback();if(rows!=g.rows&&std::all_of(rows.begin(),rows.end(),[&](const auto& row){return row.size()==g.columns.size();})){g.rows=std::move(rows);refresh(g);}}
-    if(error.empty()&&g.structurePreview){SetWindowTextW(g.error,L"행 번호 / 열 제목: 전체 행·열 선택 · Shift+클릭 / 드래그: 범위 선택 · 우클릭: 편집 메뉴\nDelete: 셀 내용 지우기 · Ctrl+Delete: 선택 경로 삭제 · Ctrl+Z / Ctrl+Y: 되돌리기 / 다시 실행 · F2: 입력");return true;}
+    if(error.empty()&&g.structurePreview){SetWindowTextW(g.error,L"첫 셀에 Excel 표 붙여넣기 · 열 제목 예: PBE (kJ/mol) → 그래프 단위로 변환 · 행·열 제목 클릭: 선택\nDelete: 셀 내용 지우기 · Ctrl+Delete: 선택 경로 삭제 · Ctrl+Z / Ctrl+Y: 되돌리기 / 다시 실행 · F2: 입력");return true;}
     if(error.empty()&&!g.hint.empty()){SetWindowTextW(g.error,(g.hint+L"\n드래그+Delete: 범위 지우기 · Ctrl+Z: 되돌리기 · Ctrl+= / Ctrl+Shift+=: 첨자 · Alt+Enter: 줄바꿈").c_str());return true;}
     SetWindowTextW(g.error,error.empty()?L"입력: 바로 타이핑 / F2 / 더블클릭 · Shift+방향키: 범위 선택 · Ctrl+C/V: 복사/붙여넣기\nAlt+Enter: 셀 안 줄바꿈 · Tab: 다음 셀 · Enter: 아래 셀 · Esc: 입력 취소 · Ctrl+D: 행 복제 · 드래그+Delete: 범위 지우기 · Ctrl+Z: 되돌리기 · Ctrl+= / Ctrl+Shift+=: 첨자":error.c_str());
     // Never disable Apply from stale validation: the active editor may fix the error.
@@ -231,13 +233,41 @@ void paste(Grid& g,const std::wstring& data){
     }
     if(!atStart||!row.empty()){row.push_back(cell);rows.push_back(row);}
     if(quoted){SetWindowTextW(g.error,L"붙여넣을 범위에 닫히지 않은 따옴표가 있습니다.");return;}
+    std::vector<std::string> headers;
+    if(g.energyUnit&&startRow==0&&startCol==0&&rows.size()>1){
+        Table imported;
+        for(const auto& source:rows){
+            imported.emplace_back();
+            for(const auto& value:source)imported.back().push_back(utf8(value));
+        }
+        try{headers=yd::importEnergyHeaders(imported,*g.energyUnit);}
+        catch(const std::exception& e){SetWindowTextW(g.error,wide(e.what()).c_str());return;}
+        if(!headers.empty()){
+            if(headers.size()>101){SetWindowTextW(g.error,L"최대 100개 경로까지 붙여넣을 수 있습니다.");return;}
+            rows.clear();
+            for(const auto& source:imported){
+                rows.emplace_back();
+                for(const auto& value:source)rows.back().push_back(wide(value));
+            }
+        }
+    }
     if(rows.size()>size_t(100-startRow)||std::any_of(rows.begin(),rows.end(),[&](const auto& cells){
-        return cells.size()>g.columns.size()-startCol;
+        return cells.size()>std::max(g.columns.size(),headers.size())-startCol;
     })){
         SetWindowTextW(g.error,L"붙여넣을 범위가 표를 벗어납니다. 시작 셀과 열 개수를 확인하세요. (최대 100행)");
         return;
     }
-    commit(g);checkpoint(g);
+    commit(g);
+    if(!headers.empty()&&!validate(g))return;
+    checkpoint(g);
+    if(!headers.empty()){
+        while(g.columns.size()<headers.size()){
+            g.columns.emplace_back();g.sourceColumns.push_back(g.nextColumn++);
+            for(auto& existing:g.rows)existing.emplace_back();
+        }
+        for(size_t i=1;i<headers.size();++i)g.columns[i]=wide(headers[i]);
+        refreshColumns(g);
+    }
     for(auto& cells:rows){
         if(size_t(r)>=g.rows.size())g.rows.resize(r+1,std::vector<std::string>(g.columns.size()));
         int c=startCol;for(auto& text:cells)g.rows[r][c++]=utf8(text);
@@ -617,6 +647,10 @@ HWND embeddedTable(HWND parent,const std::vector<std::wstring>& columns,const Ta
 }
 void selectEmbeddedTableCell(HWND grid,int row,int column){
     if(auto* state=reinterpret_cast<Grid*>(GetWindowLongPtrW(grid,GWLP_USERDATA)))selectCell(*state,row,column);
+}
+void setEnergyPasteUnit(HWND grid,const std::string& unit){
+    auto* state=reinterpret_cast<Grid*>(GetWindowLongPtrW(grid,GWLP_USERDATA));
+    if(state&&state->structurePreview)state->energyUnit=unit;
 }
 void setEmbeddedTableGapConnection(HWND grid,const std::function<bool(bool)>& connection){
     auto* g=reinterpret_cast<Grid*>(GetWindowLongPtrW(grid,GWLP_USERDATA));

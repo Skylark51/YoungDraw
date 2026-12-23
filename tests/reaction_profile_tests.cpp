@@ -14,6 +14,13 @@ static size_t curves(const Scene& s){return std::count_if(s.items.begin(),s.item
 static Vec caption(const Scene& s,int i){for(const auto& p:s.items)if(p.type==Primitive::Text&&p.textRole==6&&p.textIndex==i)return p.points.front();throw std::runtime_error("missing caption");}
 int main(){try{
     {
+        std::vector<std::vector<std::string>> rows={{"State","A (kJ/mol)","B [kcal/mol]"},{"R","0",""},{"TS","41.84","12"}};
+        const auto names=importEnergyHeaders(rows,"kcal/mol");
+        check(names.size()==3&&names[1]=="A"&&names[2]=="B"&&rows.size()==2,"Excel headings");
+        check(std::abs(std::stod(rows[1][1])-10)<1e-8&&rows[0][2].empty(),"Excel unit conversion and gaps");
+        check(importEnergyHeaders(rows,"kcal/mol").empty()&&rows.size()==2,"headerless paste preserves first state");
+    }
+    {
         Document doc;
         auto g=reactionProfilePlot();
         g.id=doc.nextId++;
@@ -26,10 +33,20 @@ int main(){try{
         doc.plots={g};
         const auto scene=makeScene(doc);
         check(textContains(scene,"ΔG")&&textContains(scene,"(31.0)")&&textContains(scene,"[32.0]")&&textContains(scene,"{33.0}"),"short axis and four functional values");
+        auto comparison=g;
+        comparison.referencePath=2;
+        doc.plots={comparison};
+        const auto switched=makeScene(doc);
+        check(switched.plotSnapPoints.at(g.id).front().path==2,"level drag uses selected functional");
+        check(textContains(switched,"32.0")&&textContains(switched,"[31.0]"),"reference first, other columns retain order");
+        check(selectEnergyPaths(comparison,{1,2,3}).referencePath==1,"deleting a preceding column keeps the reference");
+        check(selectEnergyPaths(comparison,{0,1,3}).referencePath==0,"deleted reference falls back to first column");
+        doc.plots={g};
         doc.plots.front().series.resize(1);
         check(curves(scene)==curves(makeScene(doc)),"only the first functional draws a profile");
 #ifdef TEST_CDXML
         doc.plots={g};
+        doc.plots.front().referencePath=2;
         check(toNative(fromCdxml(toCdxml(doc)))==toNative(doc),"comparison settings survive CDXML");
 #endif
     }
