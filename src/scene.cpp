@@ -664,7 +664,26 @@ Scene makeScene(const Document& d,const Measure& measure){
             addText(r.energySymbol.empty()?"("+r.unit+")":r.energySymbol+(r.unit.empty()?"":" / ("+r.unit+")"),{right+font,top-font*2},10*factor,"#000000",false);
         }
     }
-    for(auto& plot:d.plots){
+    for(const auto& original:d.plots){
+        // Keep comparison columns in the document, but scale and draw only the reference path.
+        const bool stacked=original.stackFunctionals&&original.series.size()>1;
+        std::optional<EnergyPlot> reference;
+        if(stacked){
+            reference=original;
+            reference->series.resize(1);
+            reference->crossings.clear();
+            for(auto& state:reference->states)state.labelPath=0;
+        }
+        const auto& plot=stacked?*reference:original;
+        auto functionalText=[](size_t k,const std::string& text)->std::string{
+            switch(k){
+                case 0:return text;
+                case 1:return "("+text+")";
+                case 2:return "["+text+"]";
+                case 3:return "{"+text+"}";
+                default:return std::to_string(k+1)+": "+text;
+            }
+        };
         // Use an en dash in inverse-mole exponents, including older saved graphs.
         std::string displayUnit=plot.unit;
         for(const std::string from:{"mol^{-1}","mol^{−1}","mol⁻¹","mol-1","mol–1"}){
@@ -926,7 +945,7 @@ Scene makeScene(const Document& d,const Measure& measure){
             plot.xAxisWidth>0?plot.xAxisWidth/inkFactor:std::max(.8,d.style.lineWidth*.6)*plot.axisScale,1,
             plot.xAxisHeadLength>0?plot.xAxisHeadLength/5:automaticHeadScale,plot.xAxisHeadWidth);
         const double yAxisStroke=plot.yAxisWidth>0?plot.yAxisWidth/inkFactor:plot.series.empty()?2.4:plot.series.front().width;
-        if(plot.showYAxis)arrow(axes.origin,axes.yEnd,"#000000",yAxisStroke,1,
+        if(plot.showYAxis)arrow(plot.shortYAxis?axes.yEnd+Vec{0,energyFont*3.2}:axes.origin,axes.yEnd,"#000000",yAxisStroke,1,
             plot.yAxisHeadLength>0?plot.yAxisHeadLength/5:std::max(automaticHeadScale,yAxisStroke*inkFactor*.6),plot.yAxisHeadWidth);
         auto stageWeight=[&](const MechanismStage& stage){
             return stage.arrowWidth>0?stage.arrowWidth/inkFactor:automaticStageWidth;
@@ -977,14 +996,14 @@ Scene makeScene(const Document& d,const Measure& measure){
         auto waveStroke=[&](double width){return plot.waveWidth>0?plot.waveWidth:automaticWaveStroke(width);};
         auto waveClearance=[&](double width){return (plot.waveGap>=0?plot.waveGap:1.)+std::max(0.,waveStroke(width)-automaticWaveStroke(width))*.5;};
         const bool waveBreak=std::any_of(plot.states.begin(),plot.states.end(),[](const auto& state){return state.breakAfter&&state.breakStyle==1&&(state.breakScale!=1||state.breakOmit>0);});
-        const bool hasAxisWave=plot.showYAxis&&waveBreak&&std::any_of(displayBands.begin(),displayBands.end(),[&](const auto& band){return band.marker&&band.high>=low&&band.low<=high;});
+        const bool hasAxisWave=plot.showYAxis&&!plot.shortYAxis&&waveBreak&&std::any_of(displayBands.begin(),displayBands.end(),[&](const auto& band){return band.marker&&band.high>=low&&band.low<=high;});
         const double waveLeft=hasAxisWave?x0-waveHalfLength(yAxisStroke)-waveStroke(yAxisStroke)/2:x0;
         const double axisInkLeft=x0-std::max(yAxisStroke*inkFactor,plot.yAxisHeadWidth)/2;
         const double tickInkPad=tickFont*.025*std::max(0.,plot.inkScale-1);
         // Keep the whole right-aligned column clear of the wave's final stroke
         // and of added text ink, without moving ticks, axes or energy levels.
         const double tickRight=hasAxisWave?std::min(x0-10,std::min(axisInkLeft,waveLeft)-4-tickInkPad):x0-10;
-        std::vector<double> ticks;for(int i=0;plot.showYAxis&&plot.showYTicks&&i<=axis.intervals;i++)ticks.push_back(axis.firstTick+axis.step*i);
+        std::vector<double> ticks;for(int i=0;plot.showYAxis&&!plot.shortYAxis&&plot.showYTicks&&i<=axis.intervals;i++)ticks.push_back(axis.firstTick+axis.step*i);
         std::sort(ticks.begin(),ticks.end());ticks.erase(std::unique(ticks.begin(),ticks.end(),[&](double a,double b){return std::abs(a-b)<axis.step*1e-7;}),ticks.end());
         double tickWidth=0;for(double v:ticks)tickWidth=std::max(tickWidth,widthOf(energyTickLabel(v,axis.step),tickFont));
         const double titleGap=plot.yTitleGap>0?plot.yTitleGap:std::max(24.,energyFont*.8);
@@ -995,7 +1014,17 @@ Scene makeScene(const Document& d,const Measure& measure){
         double yAxisX=axisLeft-titleGap-energyFont*1.65-titleInkPad;
         Rect yAxisBox{yAxisX-energyFont*.4-titleInkPad,y0-h/2-widthOf(yCaption,energyFont)/2,energyFont*2.05+2*titleInkPad,widthOf(yCaption,energyFont)};
         for(size_t pass=0;pass<=external.size();pass++){bool moved=false;for(auto other:external)if(overlaps(yAxisBox,other)){double shift=other.x-yAxisBox.w-8-yAxisBox.x;yAxisBox.x+=shift;yAxisX+=shift;moved=true;}if(!moved)break;}
-        if(plot.showYAxis&&plot.energyAtTop){
+        if(plot.showYAxis&&plot.shortYAxis){
+            const auto symbol=energyHeader=="E"?std::string("ΔE"):energyHeader;
+            const double left=x0+std::max(8.,energyFont*.8),y=axes.yEnd.y;
+            auto shortLine=[&](const std::string& line,double at){
+                const double width=scriptWidth(line,energyFont);
+                axisText(line,{left+width/2,at},energyFont,plot.yColor,false,plotYAxisTitleTextRole);
+                external.push_back({left,at-energyFont*.4,width,energyFont*1.7});
+            };
+            shortLine(symbol,y);
+            if(!displayUnit.empty())shortLine("("+displayUnit+")",y+energyFont*1.5);
+        }else if(plot.showYAxis&&plot.energyAtTop){
             // Keep the quantity and unit on one baseline above the arrowhead. Reserve
             // the whole header, including superscripts, before laying out legends.
             const double headerY=topY-14*plot.axisScale-energyFont*1.7-titleGap;
@@ -1024,7 +1053,7 @@ Scene makeScene(const Document& d,const Measure& measure){
                 curve.points={center+along*shift+across*start,center+along*(shift+side)+across*(start+length/3),center+along*(shift+side)+across*(start+2*length/3),center+along*shift+across*(start+length)};s.items.push_back(curve);
             }
         };
-        if(plot.showYAxis)for(const auto& band:displayBands)if(band.marker&&band.high>=low&&band.low<=high){
+        if(plot.showYAxis&&!plot.shortYAxis)for(const auto& band:displayBands)if(band.marker&&band.high>=low&&band.low<=high){
             const double y=(yAt(std::max(low,band.low))+yAt(std::min(high,band.high)))/2;
             const double axisHole=std::max(7.,waveSpacing(yAxisStroke)+waveHalfLength(yAxisStroke)*.1875+yAxisStroke*inkFactor*.4+(waveBreak?waveClearance(yAxisStroke):1.));
             // Cut the axis itself instead of masking with a background-colored patch.
@@ -1038,6 +1067,10 @@ Scene makeScene(const Document& d,const Measure& measure){
             for(double shift:{-3.,3.}){Primitive slash;slash.owner=owner;slash.width=yAxisStroke;slash.points={{x0-5,y+shift+3},{x0+5,y+shift-3}};s.items.push_back(slash);}
         }
         std::vector<EnergySeries> paths=plot.series;if(paths.empty()){EnergySeries path;for(auto& st:plot.states)path.values.push_back(st.energy);paths.push_back(path);}
+        if(stacked){
+            paths=original.series;
+            for(size_t k=0;k<paths.size();++k)paths[k].name=functionalText(k,paths[k].name);
+        }
         if(plot.curveWidth>0)for(auto& path:paths)path.width=plot.curveWidth/inkFactor;
         titleFont=std::min(titleFont,std::max(4.,w/std::max(1.,widthOf(plot.title,1))));
         auto legendWidth=[&](const std::string& name,double size){
@@ -1080,6 +1113,7 @@ Scene makeScene(const Document& d,const Measure& measure){
                 cursor+=sampleWidth+swatchGap+legendWidth(path.name,legendFont)+itemGap;
             }
         }
+        if(stacked)paths.resize(1);
         auto pointAt=[&](size_t i,double value){return Vec{stateX(i),yAt(value)};};
         if(independent&&low<0&&high>0){
             const double zeroY=yAt(0);
@@ -1488,9 +1522,21 @@ Scene makeScene(const Document& d,const Measure& measure){
             Vec anchor=pointAt(i,paths[k].values[i]);
             captions.push_back({anchor,energyCellText(paths[k],i,out.str()),i<paths[k].levelColors.size()&&!paths[k].levelColors[i].empty()?paths[k].levelColors[i]:paths[k].color,k,i,{}});
         }
+        if(stacked){
+            const auto primary=captions;
+            for(const auto& base:primary)for(size_t k=1;k<original.series.size();++k){
+                const auto& method=original.series[k];
+                if(!method.hasValue(base.index))continue;
+                std::ostringstream number;
+                number.imbue(std::locale::classic());
+                number<<std::fixed<<std::setprecision(1)<<method.values[base.index];
+                captions.push_back({base.anchor,functionalText(k,energyCellText(method,base.index,number.str())),method.color,k,base.index,{}});
+            }
+        }
         // A state's labels always follow its numerical energy order, irrespective of path order.
         std::stable_sort(captions.begin(),captions.end(),[&](const ValueCaption& a,const ValueCaption& b){
             if(a.index!=b.index)return a.index<b.index;
+            if(stacked)return a.path<b.path;
             double av=paths[a.path].values[a.index],bv=paths[b.path].values[b.index];
             return av==bv?a.path<b.path:av>bv;
         });
@@ -1501,6 +1547,28 @@ Scene makeScene(const Document& d,const Measure& measure){
             size_t count=end-first;if(!count)return true;
             double th=font*1.3,gap=std::max({2.,font*.20,plot.valueGap}),pitch=th+gap;
             double minY=topY+2,maxY=y0-th-4,step=std::max(.5,h/600.);
+            if(stacked){
+                const auto anchor=captions[first].anchor;
+                for(bool above:{false,true}){
+                    const double start=above?anchor.y-gap-th-(count-1)*pitch:anchor.y+gap;
+                    bool clear=true;
+                    for(size_t c=first;c<end&&clear;++c){
+                        auto& label=captions[c];
+                        const double width=widthOf(label.text,font);
+                        label.box={anchor.x-width/2,start+(c-first)*pitch,width,th};
+                        for(auto box:external)if(overlaps(label.box,box,2.))clear=false;
+                        for(auto box:placedValueBoxes)if(overlaps(label.box,box,2.))clear=false;
+                        for(auto pt:(allowConnectors?levelObstacles:obstacles))
+                            if(std::abs(pt.x-anchor.x)<width/2+1&&pt.y>label.box.y-1&&pt.y<label.box.y+th+1)clear=false;
+                        label.backing=allowConnectors;
+                    }
+                    if(clear){
+                        for(size_t c=first;c<end;++c)placedValueBoxes.push_back(captions[c].box);
+                        return true;
+                    }
+                }
+                return false;
+            }
             int slots=int(std::floor((maxY-minY)/step))+1;if(slots<=0)return false;
             double maxShift=std::min(h*.45,std::max(2*th,count*pitch+gap));
             const double infinity=std::numeric_limits<double>::infinity();

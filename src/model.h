@@ -180,6 +180,7 @@ struct EnergyPlot {
     bool connectGaps=false; // Join available values across empty cells without adding data.
     bool showXAxis=true,showYAxis=true;
     bool showYTicks=true,energyAtTop=false;
+    bool shortYAxis=false,stackFunctionals=false;
     bool yUnitParenthetical=false; // Default is quantity divided by the unit.
     Vec legendOffset; // Offset from the automatic legend position, in points.
     bool boldLevels=false; // Keep plateau strokes at their original weight in thin mode.

@@ -14,6 +14,26 @@ static size_t curves(const Scene& s){return std::count_if(s.items.begin(),s.item
 static Vec caption(const Scene& s,int i){for(const auto& p:s.items)if(p.type==Primitive::Text&&p.textRole==6&&p.textIndex==i)return p.points.front();throw std::runtime_error("missing caption");}
 int main(){try{
     {
+        Document doc;
+        auto g=reactionProfilePlot();
+        g.id=doc.nextId++;
+        g.shortYAxis=g.showYTicks=g.stackFunctionals=g.showValues=true;
+        g.series.resize(4,g.series.front());
+        for(int k=1;k<4;++k){
+            g.series[k].name="Method "+std::to_string(k);
+            g.series[k].values[1]=30.+k;
+        }
+        doc.plots={g};
+        const auto scene=makeScene(doc);
+        check(textContains(scene,"ΔG")&&textContains(scene,"(31.0)")&&textContains(scene,"[32.0]")&&textContains(scene,"{33.0}"),"short axis and four functional values");
+        doc.plots.front().series.resize(1);
+        check(curves(scene)==curves(makeScene(doc)),"only the first functional draws a profile");
+#ifdef TEST_CDXML
+        doc.plots={g};
+        check(toNative(fromCdxml(toCdxml(doc)))==toNative(doc),"comparison settings survive CDXML");
+#endif
+    }
+    {
         Document styled;auto graph=newEnergyPlot(0,true);graph.id=styled.nextId++;graph.valueFontSize=11;
         graph.states[1].gapFrom=0;graph.states[1].gapLabel="Custom gap\nsecond line";
         graph.states[1].gapStyle={"Times New Roman","#C02080",24,3};styled.plots={graph};
