@@ -90,6 +90,7 @@ bool cycleHoveredElement(char key){
 void resetElementCycle(){elementCycle={};}
 
 void hotkey(char c){
+ if(!drawing)resetBondAngle();
     if(stageCopyOwner)return;
  if(snapPlot)return;
  // Frequent drawing commands take priority over element cycling on atoms.

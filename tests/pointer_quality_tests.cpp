@@ -614,6 +614,36 @@ static void chemicalInputRegression(HWND hwnd){
     check(toNative(doc)==oxygen&&!history.undo(doc),"carbon replacement preserves non-carbon atoms");
 
     terminalDrawingRegression();
+    for(char key:{'1','2','3'}){
+        doc={};selection.clear();history.clear();origin={500,320};zoom=2;element=6;
+        root=doc.addAtom({0,0});
+        doc.addBond(root,doc.addAtom({30,0}));
+        hoverAtom=root;hoverBond=0;mouse=screen({0,0});
+        SendMessageW(hwnd,WM_CHAR,key,0);
+        auto before=toNative(doc);
+        auto wheel=[&](int delta,int flags=0){
+            POINT pt{LONG(mouse.x),LONG(mouse.y)};ClientToScreen(hwnd,&pt);
+            SendMessageW(hwnd,WM_MOUSEWHEEL,MAKEWPARAM(flags,delta),MAKELPARAM(pt.x,pt.y));
+        };
+        if(key!='1'){mouseDown(mouse);mouse=screen({-22,10});}
+        wheel(60);check(bondAngleLabel().empty(),"partial wheel accumulates");
+        wheel(60);
+        check(!bondAngleLabel().empty()&&zoom==2&&toNative(doc)==before,"wheel previews without zoom or edits");
+        auto preview=[&](){return drawing?endpoint(mouse):clickBondEndpoint(root,mouse);};
+        auto first=preview();
+        wheel(120);check((preview()-first).length()>1,"wheel advances");
+        wheel(-120);check((preview()-first).length()<.001,"reverse wheel restores angle");
+        for(int i=0;i<28&&bondAngleLabel()!=L"109.5°";++i)wheel(120);
+        check(bondAngleLabel()==L"109.5°","tetrahedral preset");
+        auto chosen=preview();
+        if(!drawing)mouseDown(mouse);
+        mouseUp(mouse);
+        check(doc.bonds.size()==2&&doc.bonds.back().kind==(key=='1'?BondKind::Single:key=='2'?BondKind::Double:BondKind::Triple)&&
+              (doc.atoms.back().p-chosen).length()<.001,"wheel selection commits exact bond");
+        check(history.undo(doc)&&toNative(doc)==before&&bondAngleLabel().empty(),"wheel undo and reset");
+        mouse=screen({0,0});wheel(120,MK_CONTROL);check(zoom>2,"Ctrl wheel zooms on atom");
+    }
+    origin={500,320};
     for(double scale:{.5,1.,2.,4.})for(double side:{-1.,1.}){
         zoom=scale;doc={};root=doc.addAtom({0,0});const int neighbor=doc.addAtom({-30,0});doc.addBond(neighbor,root);
         tool=Single;history.clear();selection.clear();hoverAtom=root;hoverBond=0;changed();

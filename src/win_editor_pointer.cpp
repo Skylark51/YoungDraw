@@ -199,14 +199,99 @@ static void dropEnergy(Vec p){
 }
 
 BondKind kind(){return tool==Double?BondKind::Double:tool==Triple?BondKind::Triple:tool==Wedge?BondKind::Wedge:tool==Hash?BondKind::Hash:tool==Delocalized?(partialTripleBond?BondKind::PartialTriple:BondKind::Aromatic):tool==DottedBond?BondKind::Dot:BondKind::Single;}
+namespace {
+struct WheelAngle {
+    int atom=-1,remainder=0;
+    Tool mode=Select;
+    double direction=0,degrees=0;
+    bool chosen=false;
+};
+WheelAngle wheelAngle;
+
+bool angleTool(){return tool==Single||tool==Double||tool==Triple;}
+bool angleActive(int id){
+    return wheelAngle.chosen&&wheelAngle.atom==id&&wheelAngle.mode==tool&&angleTool();
+}
+Vec wheelEndpoint(int id){
+    Vec originPoint=id?doc.atom(id)->p:world(down);
+    double a=wheelAngle.direction;
+    return originPoint+Vec{std::cos(a),std::sin(a)}*defaultBondLength(doc,id,kind(),element);
+}
+}
+void resetBondAngle(){wheelAngle={};}
+std::wstring bondAngleLabel(){
+    if(!angleActive(drawing?startAtom:hoverAtom))return {};
+    return ui::wide(number(std::min(wheelAngle.degrees,360-wheelAngle.degrees)))+L"°";
+}
+
+bool scrollBondAngle(Vec at,int delta){
+    if(!angleTool()||dragging||boxing||panning||inlineEdit||!canvas(at))return false;
+    int id=drawing?startAtom:atomHit(world(at),atomPickRadius);
+    if(!drawing&&!id)return false;
+    if(id&&(!doc.atom(id)||doc.isLocked(id)))return false;
+    if(!drawing){hoverAtom=id;hoverBond=0;mouse=at;}
+    if(wheelAngle.atom!=id||wheelAngle.mode!=tool){
+        resetBondAngle();
+        wheelAngle.atom=id;
+        wheelAngle.mode=tool;
+    }
+    wheelAngle.remainder+=delta;
+    int steps=wheelAngle.remainder/WHEEL_DELTA;
+    wheelAngle.remainder%=WHEEL_DELTA;
+    if(!steps)return true;
+
+    // Measure from the first existing bond, or the positive horizontal axis.
+    const Vec center=id?doc.atom(id)->p:world(down);
+    double base=0;
+    std::vector<double> occupied;
+    if(id)for(const auto& edge:doc.bonds){
+        int other=edge.a==id?edge.b:edge.b==id?edge.a:0;
+        if(!other)continue;
+        Vec v=doc.atom(other)->p-center;
+        if(v.length()>.001)occupied.push_back(std::atan2(v.y,v.x));
+    }
+    if(!occupied.empty())base=occupied.front();
+    std::vector<double> stops;
+    for(int i=0;i<360;i+=15)stops.push_back(i);
+    for(double a:{104.5,109.5}){stops.push_back(a);stops.push_back(360-a);}
+    std::sort(stops.begin(),stops.end());
+    stops.erase(std::remove_if(stops.begin(),stops.end(),[&](double degrees){
+        double a=base-degrees*pi/180;
+        return std::any_of(occupied.begin(),occupied.end(),[&](double b){
+            return std::abs(std::remainder(a-b,2*pi))<.001;
+        });
+    }),stops.end());
+    if(stops.empty())return true;
+    Vec v=(drawing?endpoint(at):clickBondEndpoint(id,at))-center;
+    double angle=wheelAngle.chosen?wheelAngle.degrees:
+        std::fmod((base-std::atan2(v.y,v.x))*180/pi+360,360.);
+    while(steps){
+        if(steps>0){
+            auto it=std::upper_bound(stops.begin(),stops.end(),angle+.0001);
+            angle=it==stops.end()?stops.front():*it;
+            --steps;
+        }else{
+            auto it=std::lower_bound(stops.begin(),stops.end(),angle-.0001);
+            angle=it==stops.begin()?stops.back():*std::prev(it);
+            ++steps;
+        }
+    }
+    wheelAngle.chosen=true;
+    wheelAngle.degrees=angle;
+    wheelAngle.direction=base-angle*pi/180;
+    redraw();
+    return true;
+}
+
 Vec sproutPoint(int id){return bondEndpoint(doc,id,doc.atom(id)->p,kind());}
 Vec clickBondEndpoint(int id,Vec pointer){
+    if(angleActive(id))return wheelEndpoint(id);
     const auto at=doc.atom(id)->p;
     // A small dead zone preserves automatic placement for exact-center clicks.
     const auto desired=(pointer-screen(at)).length()>2?world(pointer):at;
     return bondEndpoint(doc,id,desired,kind(),element);
 }
-Vec endpoint(Vec p){Vec a=startAtom?doc.atom(startAtom)->p:world(down);int target=atomHit(world(p),8);if(target&&target!=startAtom)return doc.atom(target)->p;if((p-down).length()<5)return startAtom?clickBondEndpoint(startAtom,down):a+Vec{std::cos(-pi/6),std::sin(-pi/6)}*defaultBondLength(doc,0,kind(),element);if(startAtom&&!(GetKeyState(VK_MENU)&0x8000))return bondEndpoint(doc,startAtom,world(p),kind(),element);return snapped(a,world(p),defaultBondLength(doc,startAtom,kind(),element),(GetKeyState(VK_MENU)&0x8000)!=0);}
+Vec endpoint(Vec p){if(angleActive(startAtom))return wheelEndpoint(startAtom);Vec a=startAtom?doc.atom(startAtom)->p:world(down);int target=atomHit(world(p),8);if(target&&target!=startAtom)return doc.atom(target)->p;if((p-down).length()<5)return startAtom?clickBondEndpoint(startAtom,down):a+Vec{std::cos(-pi/6),std::sin(-pi/6)}*defaultBondLength(doc,0,kind(),element);if(startAtom&&!(GetKeyState(VK_MENU)&0x8000))return bondEndpoint(doc,startAtom,world(p),kind(),element);return snapped(a,world(p),defaultBondLength(doc,startAtom,kind(),element),(GetKeyState(VK_MENU)&0x8000)!=0);}
 int objectAt(Vec p){auto sc=scene();for(auto it=doc.objects.rbegin();it!=doc.objects.rend();++it){if(doc.isLocked(it->id))continue;auto box=sc.objectBounds.find(it->id);if(box==sc.objectBounds.end())continue;auto b=box->second;double t=5/zoom;if(p.x<b.x-t||p.x>b.x+b.w+t||p.y<b.y-t||p.y>b.y+b.h+t)continue;if(hitObject(sc,it->id,p,t))return it->id;}
  for(auto& r:doc.reactions){if(doc.isLocked(r.id))continue;auto b=sc.objectBounds[r.id];if(p.x>=b.x-5&&p.x<=b.x+b.w+5&&p.y>=b.y-5&&p.y<=b.y+b.h+5)return r.id;}for(auto& plot:doc.plots){if(doc.isLocked(plot.id))continue;auto b=sc.objectBounds[plot.id];if(p.x>=b.x-5&&p.x<=b.x+b.w+5&&p.y>=b.y-5&&p.y<=b.y+b.h+5)return plot.id;}return 0;}
 int drawingItemAt(Vec p){
@@ -381,7 +466,7 @@ void updateDrag(){
     if(curveHandle>=0){for(auto& o:doc.objects)if(o.id==curveOwner){o.points[size_t(curveHandle)]=o.points[size_t(curveHandle)]+delta;}return;}
     if(copyDrag){auto fragment=selectedDocument();int first=doc.nextId;doc.append(fragment);selection.clear();for(int id:doc.allIds())if(id>=first)selection.push_back(id);copyDrag=false;dragBase=doc;}doc.translate(selection,alignDrag(delta));
 }
-void cancel(){alignment={};cancelToolHold();cancelStageCopy();mechanismConnecting=mechanismConnectionDrag=false;connectionEdge=-1;selectedCycleOwner=0;selectedCycleArrow=-1;snapPlot=0;snapStart.reset();pendingEnergyGap.reset();if(dragging){doc=dragBefore;if(rotationDrag||!dragSelection.empty())selection=dragSelection;}rotationDrag.reset();dragSelection.clear();energyDrag.reset();stageArrowDrag.reset();drawing=dragging=boxing=panning=rightPanning=false;curveHandle=-1;annotationDrag=0;crossingDrag.reset();gapDrag.reset();plotLevelDrag.reset();plotAxisDrag.reset();stagePositionDrag.reset();ReleaseCapture();redraw();}
+void cancel(){resetBondAngle();alignment={};cancelToolHold();cancelStageCopy();mechanismConnecting=mechanismConnectionDrag=false;connectionEdge=-1;selectedCycleOwner=0;selectedCycleArrow=-1;snapPlot=0;snapStart.reset();pendingEnergyGap.reset();if(dragging){doc=dragBefore;if(rotationDrag||!dragSelection.empty())selection=dragSelection;}rotationDrag.reset();dragSelection.clear();energyDrag.reset();stageArrowDrag.reset();drawing=dragging=boxing=panning=rightPanning=false;curveHandle=-1;annotationDrag=0;crossingDrag.reset();gapDrag.reset();plotLevelDrag.reset();plotAxisDrag.reset();stagePositionDrag.reset();ReleaseCapture();redraw();}
 void mouseDown(Vec p){alignment={};hideTooltip();for(auto& h:hits)if((h.id==150||h.id==156)&&h.box.Contains(float(p.x),float(p.y))){command(h.id);return;}if(!finishInline(true))return;for(auto& h:hits)if(h.box.Contains(float(p.x),float(p.y))){if(showDrawingToolOptions(h.id,{h.box.GetRight(),h.box.Y}))return;if(!beginToolHold(h.id,p))command(h.id);return;}if(!canvas(p))return;SetFocus(win);if(canvas(p)){
     const Vec at=world(p);int hit=atomHit(at);if(!hit)hit=doc.bondAt(at,5/zoom);if(!hit)hit=objectAt(at);
     if(plot(hit)){sidebarPage=1;showLayers=false;}
@@ -494,6 +579,7 @@ void mouseDown(Vec p){alignment={};hideTooltip();for(auto& h:hits)if((h.id==150|
  if(tool==Arrow||tool==Curve||tool==Fishhook||tool==Straight||tool==Resonance||tool==Interaction||tool==Orbital){drawing=true;startAtom=aid;startBond=aid?0:bid;SetCapture(win);return;}
  if((GetKeyState(VK_MENU)&0x8000)&&aid){selection={aid};editObject(aid);return;}
  if(!aid&&bid){history.checkpoint(doc);auto b=doc.bond(bid);if(b->kind==BondKind::Aromatic&&kind()==BondKind::Aromatic){Vec a=doc.atom(b->a)->p,v=doc.atom(b->b)->p-a;for(auto& stroke:scene().items)if(stroke.owner==bid&&stroke.dash&&stroke.points.size()==2){Vec offset=(stroke.points[0]+stroke.points[1])*.5-a;b->doubleSide=(v.x*offset.y-v.y*offset.x)>0?-1:1;break;}}else if(b->kind==kind()&&(kind()==BondKind::Wedge||kind()==BondKind::Hash))std::swap(b->a,b->b);else if(tool==Single&&(b->kind==BondKind::Single||b->kind==BondKind::Double||b->kind==BondKind::Triple))setBondKind(doc,bid,b->kind==BondKind::Single?BondKind::Double:b->kind==BondKind::Double?BondKind::Triple:BondKind::Single);else setBondKind(doc,bid,kind());b->customOrder.clear();b->customDisplay.clear();selection={bid};changed();return;}
+ if(wheelAngle.atom!=aid)resetBondAngle();
  startAtom=aid;drawing=true;SetCapture(win);redraw();}
 static void finishErase(Vec p){
     mouse=p;boxing=false;ReleaseCapture();
@@ -546,6 +632,8 @@ void mouseUp(Vec p){if(finishToolHold(p))return;if(tool==Erase&&boxing){finishEr
  }
  plotLevelDrag.reset();plotAxisDrag.reset();stagePositionDrag.reset();dragging=false;if(moved){history.checkpoint(dragBefore);changed();}else doc=dragBefore;curveHandle=-1;annotationDrag=0;ReleaseCapture();}if(boxing){boxing=false;ReleaseCapture();Vec a=world(down),b=world(p);double l=std::min(a.x,b.x),t=std::min(a.y,b.y),r=std::max(a.x,b.x),z=std::max(a.y,b.y);for(auto& atom:doc.atoms)if(!doc.isLocked(atom.id)&&atom.p.x>=l&&atom.p.x<=r&&atom.p.y>=t&&atom.p.y<=z&&!contains(selection,atom.id))selection.push_back(atom.id);auto sc=scene();for(auto& box:sc.objectBounds)if(!doc.atom(box.first)&&!doc.bond(box.first)&&!doc.isLocked(box.first)){auto q=box.second;if(q.x>=l&&q.y>=t&&q.x+q.w<=r&&q.y+q.h<=z&&!contains(selection,box.first))selection.push_back(box.first);}selection=groupedSelection(selection);redraw();}
  if(drawing){if(tool==Orbital){auto fragment=draftOrbital(p);drawing=false;ReleaseCapture();history.checkpoint(doc);int first=doc.nextId;doc.append(fragment);selection.clear();for(auto& o:doc.objects)if(o.id>=first)selection.push_back(o.id);changed();return;}if(tool==Arrow||tool==Curve||tool==Fishhook||tool==Straight||tool==Resonance||tool==Interaction){drawing=false;ReleaseCapture();if((p-down).length()<5)return;Object o=draftArrow(p);history.checkpoint(doc);o.id=doc.nextId++;doc.objects.push_back(o);selection={o.id};changed();return;}
- Vec end=endpoint(p),begin=startAtom?doc.atom(startAtom)->p:world(down);int target=atomHit(end,8);drawing=false;ReleaseCapture();if(target==startAtom&&startAtom)return;if((end-begin).length()<1)return;history.checkpoint(doc);int a=startAtom?startAtom:doc.addAtom(begin),b=target?target:doc.addAtom(end,element);if(!target)doc.atom(b)->drawingScale=doc.atom(a)->drawingScale;doc.addBond(a,b,kind());if(!(GetKeyState(VK_MENU)&0x8000))geometry::alignTerminalGroup(doc,a);selection={b};changed();}redraw();}
+ Vec end=endpoint(p),begin=startAtom?doc.atom(startAtom)->p:world(down);bool manual=angleActive(startAtom);
+ int target=manual?doc.atomAt(end,.001):atomHit(end,8);
+ resetBondAngle();drawing=false;ReleaseCapture();if(target==startAtom&&startAtom)return;if((end-begin).length()<1)return;history.checkpoint(doc);int a=startAtom?startAtom:doc.addAtom(begin),b=target?target:doc.addAtom(end,element);if(!target)doc.atom(b)->drawingScale=doc.atom(a)->drawingScale;doc.addBond(a,b,kind());if(!manual&&!(GetKeyState(VK_MENU)&0x8000))geometry::alignTerminalGroup(doc,a);selection={b};changed();}redraw();}
 
 } // namespace yd::editor

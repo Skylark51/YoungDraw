@@ -4,6 +4,9 @@
 
 namespace yd::editor {
 
+bool scrollBondAngle(Vec at,int delta);
+void resetBondAngle();
+std::wstring bondAngleLabel();
 Vec sproutPoint(int id);
 Vec endpoint(Vec p);
 Vec clickBondEndpoint(int atom,Vec pointer);
