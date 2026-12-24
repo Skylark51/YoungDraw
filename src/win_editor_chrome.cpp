@@ -221,11 +221,11 @@ void icon(Graphics& g,int id,RectF box,Color color){
 const std::vector<std::wstring> toolNames={L"선택·이동 [Esc / Space]",L"결합 [x] · 방향 미리보기",L"이중 결합",L"삼중 결합",L"쐐기·대시 [J] · 반복하여 전환",L"대시 결합 [J] · 반복하여 전환",L"5각 고리",L"6각 고리",L"벤젠 [a] · Shift: C 포함",L"지우개 · 드래그: 범위 삭제",L"반응 화살표 [e]",L"전자쌍 이동 화살표",L"단전자 이동 화살표",L"텍스트 [t] · 클릭하여 입력",L"이미지 삽입",L"직선 [l]",L"공명 화살표 ↔ [r]",L"공명 결합 (실선+파선)",L"오비탈 · 드래그: 방향·크기",L"상호작용 점선",L"점선 단일 결합",L"직접 회전 · 드래그",L"원자 · 클릭: 한 개 배치"};
 void toolButton(Graphics& g,int id,RectF r,bool active){
     hits.push_back({id,r});bool hovered=r.Contains(float(mouse.x),float(mouse.y));appearance::rounded(g,r,7,active?accent:hovered?appearance::palette().hover:appearance::palette().raised);
-    std::wstring key=id==atomToolCommand?L"원자":id==204?L"j":id==200?L"Esc / Space":id==201?L"1  2  3":id==207?L"고리 ▾":id==208?L"a":id==210?L"e ▾":id==213?L"t":id==214?L"이미지 삽입":id==215?L"l":id==216?L"r":id==217?L"공명 ▾":id==218?L"오비탈 ▾":id==219?L"오비탈 옵션":id==dottedBondCommand?L"점선 ▾":id==interactionToolCommand?L"점선":L"";
-    icon(g,id==204?stereoBondIcon():id,{r.X+10,r.Y+1,r.Width-20,23},active?appearance::palette().onAccent:ink);
+    std::wstring key=id==atomToolCommand?L"원자":id==204?L"j":id==209?L"지우개":id==211?L"전자쌍":id==212?L"단전자":id==200?L"Esc":id==201?L"1  2  3":id==207?L"고리 ▾":id==208?L"a":id==210?L"e ▾":id==213?L"t":id==214?L"이미지":id==215?L"l":id==216?L"r":id==217?L"공명 ▾":id==218?L"오비탈 ▾":id==219?L"오비탈 옵션":id==dottedBondCommand?L"점선 ▾":id==interactionToolCommand?L"점선":L"";
+    icon(g,id==204?stereoBondIcon():id,{r.X+11,r.Y+3,26,26},active?appearance::palette().onAccent:ink);
     if(!key.empty()){
         RectF strip{r.X+2,r.Y+r.Height-18,r.Width-4,18};
-        ui::drawLabel(g,key,strip,id==200?10.f:id==214?11.f:id==218||id==219?12.f:13.f,active?appearance::palette().onAccent:appearance::palette().muted,true,true);
+        ui::drawLabel(g,key,strip,key.size()>3?10.f:key.size()==3?11.f:13.f,active?appearance::palette().onAccent:appearance::palette().muted,true,true);
     }
 }
 void button(Graphics& g,int id,std::wstring label,RectF r,bool active){
@@ -240,12 +240,14 @@ void button(Graphics& g,int id,std::wstring label,RectF r,bool active){
     const bool pictogram=id==copyPngCommand||(id>=110&&id<=150&&r.Width>=170);
     if(pictogram)icon(g,id,{r.X+8,r.Y+(r.Height-22)/2,22,22},color);
     RectF caption{r.X+(pictogram?36.f:6.f),r.Y,r.Width-(pictogram?42.f:12.f),r.Height};
-    ui::drawLabel(g,label,caption,14.f,color,active,true);
+    if(id==elementPresetCommand)caption=r;
+    ui::drawLabel(g,label,caption,id==elementPresetCommand?11.f:14.f,color,active,true);
 }
 
 HWND tooltip=nullptr;bool tipActive=false;RECT tipRect{};int tipCommand=0;std::wstring tipText;
 std::wstring helpText(int id){
     if(id==sharedCdxmlCommand)return L"외부 공유용 CDXML\n현재 그림에서 연결 표, 파일 경로, 원본 XML과 전용 편집 정보를 제외합니다.";
+    if(id==elementPresetCommand)return L"원소 프리셋\n주기율표에서 각 칸에 표시할 원소를 선택합니다.";
     if(id==quickGuideCommand)return L"처음 사용하기\n구조 그리기부터 그래프, 메커니즘, 외부 공유까지 따라 해 보세요.";
     if(id==editAllTextCommand)return L"전체 수정\n현재 문서 전체 텍스트의 글꼴, 굵게, 크기를 한 번에 변경합니다. Ctrl+Z로 되돌릴 수 있습니다.";
     if(id>=selectedBoldCommand&&id<=selectedStrokeThickerCommand){

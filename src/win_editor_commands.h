@@ -71,7 +71,8 @@ inline constexpr int editAllTextCommand = 293;
 inline constexpr int exportPngCommand = 247;
 inline constexpr int copyPngCommand = 248;
 
-inline constexpr bool isEditorCommand(int id){return (id>=100&&id<=quickGuideCommand)||(id>=301&&id<=418);}
+inline constexpr int elementPresetCommand = 296;
+inline constexpr bool isEditorCommand(int id){return (id>=100&&id<=elementPresetCommand)||(id>=301&&id<=418);}
 struct SelectionStyle {
     Style value;
     bool labels=false,lines=false,fontMixed=false,boldMixed=false,sizeMixed=false,widthMixed=false;

@@ -4,6 +4,7 @@
 #include <memory>
 
 namespace yd::editor {
+void editElementPresets();
 bool scrollTools(Vec at,int delta);
 bool pinTool(Vec at);
 bool beginToolHold(int id,Vec at);

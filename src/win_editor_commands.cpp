@@ -1,4 +1,5 @@
 #include "win_editor_animation.h"
+#include "win_editor_canvas.h"
 #include "win_figure_tools.h"
 #include "win_editor_chrome.h"
 #include "win_editor_clipboard.h"
@@ -259,6 +260,7 @@ void command(int id){
     }
     return;
  }
+ if(id==elementPresetCommand){editElementPresets();redraw();return;}
  if(id==quickGuideCommand){
     auto topic=ui::form(win,L"YoungDraw 0.5 · 처음 사용하기",{
         {L"연습할 작업","0",false,{L"분자 그리기와 서식",L"반응 메커니즘",L"에너지 그래프",L"저장과 외부 공유"}}});

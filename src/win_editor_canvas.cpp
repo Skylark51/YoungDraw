@@ -17,10 +17,11 @@
 #include "win_dialogs.h"
 #include "win_theme.h"
 #include "win_ui.h"
+#include "win_element_presets.h"
 
 namespace yd::editor {
 namespace {
-constexpr int drawingPanelBottom=830;
+constexpr int drawingPanelBottom=693;
 int topOffset=0,leftOffset=0,rightOffset=0,topLimit=0;
 std::vector<int> favorites;
 bool favoritesLoaded=false;
@@ -245,23 +246,25 @@ void paint(HDC dc,bool reuseScene){std::vector<ui::HelpRegion> regionHelp;const 
  const auto leftHits=hits.size();auto leftState=g.Save();g.SetClip(leftClip);g.TranslateTransform(0,float(-leftOffset));
  text(g,L"그리기",16,101,11,muted,true);
  const std::vector<int> drawingTools={200,209,201,atomToolCommand,217,207,208,210,211,212,216,215,dottedBondCommand,204,214,218,213};
- for(size_t i=0;i<drawingTools.size();i++)toolButton(g,drawingTools[i],{float(12+(i%2)*82),float(122+(i/2)*44),74,40},drawingTools[i]==(tool==AtomTool?atomToolCommand:tool==Wedge||tool==Hash?204:tool==Double||tool==Triple?201:tool==DottedBond||tool==Interaction?dottedBondCommand:200+int(tool)));
- text(g,L"원소",16,586,11,muted,true);std::vector<int> elements={1,6,7,8,9,17,25,26,27,29,23,28};
- for(int i=0;i<int(elements.size());i++)button(g,300+elements[i],ui::wide(symbol(elements[i])),{float(12+i%3*53),float(608+i/3*30),49,26},element==elements[i]);
+ for(size_t i=0;i<drawingTools.size();i++)toolButton(g,drawingTools[i],{float(12+(i%3)*54),float(122+(i/3)*54),48,48},drawingTools[i]==(tool==AtomTool?atomToolCommand:tool==Wedge||tool==Hash?204:tool==Double||tool==Triple?201:tool==DottedBond||tool==Interaction?dottedBondCommand:200+int(tool)));
+ text(g,L"원소",16,449,11,muted,true);
+ button(g,elementPresetCommand,L"Preset",{118,440,49,26});
+ const auto& elements=presets::current();
+ for(int i=0;i<int(elements.size());i++)button(g,300+elements[i],ui::wide(symbol(elements[i])),{float(12+i%3*53),float(471+i/3*30),49,26},element==elements[i]);
  int shown=int(tool);for(auto& h:hits)if(h.box.Contains(float(mouse.x),float(mouse.y))){
      if(h.id==atomToolCommand)shown=AtomTool;
      else if(h.id==dottedBondCommand)shown=DottedBond;
      else if(h.id==interactionToolCommand)shown=Interaction;
      else if(h.id>=200&&h.id<=218)shown=h.id-200;
  }
- text(g,shown==Ring6?std::wstring(ringTemplateName())+L" · 클릭: 배치":toolNames[size_t(shown)],12,738,10,muted);
+ text(g,shown==Ring6?std::wstring(ringTemplateName())+L" · 클릭: 배치":toolNames[size_t(shown)],12,601,10,muted);
  const auto summary=selectedStyle();
  std::wstring caption=L"선택 서식 · 선택 필요";
  if(summary.labels)caption=summary.fontMixed||summary.boldMixed||summary.sizeMixed?L"선택 서식 · 혼합":
      ui::wide(summary.value.labelFont)+((summary.value.labelFace&1)?L" 굵게":L"")+L" / "+ui::wide(number(summary.value.fontSize))+L" pt";
  else if(summary.lines)caption=summary.widthMixed?L"선 굵기 혼합":L"선 "+ui::wide(number(summary.value.lineWidth))+L" pt";
- button(g,150,caption,{12,760,156,29});
- button(g,editAllTextCommand,L"전체 수정",{12,794,156,29});
+ button(g,150,caption,{12,623,156,29});
+ button(g,editAllTextCommand,L"전체 수정",{12,657,156,29});
 
  g.Restore(leftState);clipHits(leftHits,leftClip,0,float(-leftOffset));
  if(wh-bottom<drawingPanelBottom)text(g,L"↕ 휠",float(left-46),89,10,muted);
@@ -409,8 +412,8 @@ void paint(HDC dc,bool reuseScene){std::vector<ui::HelpRegion> regionHelp;const 
         const bool hovered=box.Contains(float(mouse.x),float(mouse.y));
         const auto fg=active?palette.onAccent:palette.text;
         appearance::rounded(g,box,7,active?palette.accent:hovered?palette.hover:palette.raised);
-        constexpr float iconSize=34;
-        icon(g,id,{box.X+(box.Width-iconSize)*.5f,box.Y+10,iconSize,iconSize},fg);
+        constexpr float iconSize=26;
+        icon(g,id,{box.X+(box.Width-iconSize)*.5f,box.Y+14,iconSize,iconSize},fg);
         ui::drawLabel(g,label,{box.X+4,box.GetBottom()-26,box.Width-8,22},
                       14.f,fg,active,true);
     };
