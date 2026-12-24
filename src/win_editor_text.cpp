@@ -76,6 +76,10 @@ bool finishInline(bool commit){
 LRESULT CALLBACK inlineProc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
     if(msg==WM_IME_STARTCOMPOSITION)inlineComposing=true;
     if(msg==WM_IME_ENDCOMPOSITION)inlineComposing=false;
+    if(msg==WM_KEYDOWN&&wp=='K'&&(GetKeyState(VK_CONTROL)&0x8000)&&(GetKeyState(VK_SHIFT)&0x8000)&&!(GetKeyState(VK_MENU)&0x8000)){
+        PostMessageW(win,WM_COMMAND,110,0);
+        return 0;
+    }
     if(!inlineComposing&&ui::multilineShortcut(hwnd,msg,wp))return 0;
     if(!inlineComposing&&inlineTarget.role!=8&&ui::scriptShortcut(hwnd,msg,wp))return 0;
     if(msg==WM_KEYDOWN&&!inlineComposing){

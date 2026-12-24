@@ -19,6 +19,14 @@ static void shortcut(HWND hwnd,WPARAM key,bool shift=false,bool alt=false){
     keys[VK_CONTROL]=0x80;keys[VK_SHIFT]=shift?0x80:0;keys[VK_MENU]=alt?0x80:0;
     SetKeyboardState(keys);SendMessageW(hwnd,alt?WM_SYSKEYDOWN:WM_KEYDOWN,key,0);SetKeyboardState(previous);
 }
+static bool cleanupSeen=false;
+static void CALLBACK cancelCleanup(HWND owner,UINT,UINT_PTR timer,DWORD){
+    auto form=FindWindowExW(nullptr,nullptr,L"YoungDrawForm",L"구조 정리 · 미리보기");
+    if(!form||GetWindow(form,GW_OWNER)!=owner)return;
+    KillTimer(owner,timer);
+    cleanupSeen=true;
+    PostMessageW(form,WM_COMMAND,IDCANCEL,0);
+}
 static int closeAnswer=IDNO;
 static bool textFormSeen=false,textFormCancel=false;
 static bool allTextFormSeen=false,allTextFormCancel=false;
@@ -53,6 +61,17 @@ int main(){
         check(RegisterClassW(&wc)!=0,"register shortcut regression window");
         hwnd=CreateWindowExW(0,wc.lpszClassName,L"Shortcuts",WS_OVERLAPPEDWINDOW,0,0,1440,940,nullptr,nullptr,wc.hInstance,nullptr);
         check(hwnd&&documentTabs,"create document tabs");
+        for(int mode=0;mode<3;++mode){
+            doc={};selection.clear();history.clear();
+            if(mode)doc.addBond(doc.addAtom({0,0}),doc.addAtom({40,13},8));
+            if(mode==2)boxing=true;
+            auto initial=toNative(doc);
+            cleanupSeen=false;
+            SetTimer(hwnd,987,10,cancelCleanup);
+            shortcut(hwnd,'K',true);
+            KillTimer(hwnd,987);
+            check(cleanupSeen&&toNative(doc)==initial,"Ctrl+Shift+K opens even when empty or boxing and Cancel restores document");
+        }
         {
             doc={};history.clear();tool=Text;
             int a=doc.addAtom({20,20},8),b=doc.addAtom({50,20});doc.addBond(a,b);

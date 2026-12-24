@@ -1,4 +1,5 @@
 #include "model.h"
+#include "drawing_geometry.h"
 #include <stdexcept>
 #include <set>
 #include <functional>
@@ -222,7 +223,17 @@ Vec bondEndpoint(const Document& d,int id,Vec desired,BondKind kind,int element)
     linear=linear||doubles==2;std::vector<double> angles;
     if(adjacent.empty())return snapped(a->p,desired,length);
     double base=std::atan2(adjacent[0].y,adjacent[0].x);
-    if(adjacent.size()==1){if(linear)angles={base+pi};else angles={base+2*pi/3,base-2*pi/3};}
+    if(adjacent.size()==1){
+        double bend=geometry::twoArms(linear,doubles,a->element);
+        angles={base+bend,base-bend};
+    }else if(adjacent.size()==3&&!geometry::metal(a->element)){
+        angles=geometry::projectedFour(base);
+    }else if(adjacent.size()==2&&!linear&&!geometry::metal(a->element)){
+        Vec outward;
+        for(auto v:adjacent)outward=outward-v*(1/std::max(.001,v.length()));
+        if(outward.length()>.01)angles.push_back(std::atan2(outward.y,outward.x));
+        else angles={base+pi/2,base-pi/2};
+    }
     else {Vec outward;for(Vec v:adjacent)outward=outward-v*(1/std::max(.001,v.length()));if(outward.length()>.01)angles.push_back(std::atan2(outward.y,outward.x));for(int i=0;i<12;i++)angles.push_back(i*pi/6);}
     double best=1e100;Vec result;Vec target=desired-a->p;
     for(double angle:angles){Vec u{std::cos(angle),std::sin(angle)},p=a->p+u*length;double score=target.length()>.01?(u-target*(1/target.length())).length():0;

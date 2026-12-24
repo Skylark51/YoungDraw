@@ -146,14 +146,14 @@ Scene makeScene(const Document& d,const Measure& measure){
         atomStyle.fontSize=a.labelSize.value_or(d.style.fontSize)*a.drawingScale;
         atomStyle.margin=a.labelMargin.value_or(d.style.margin)*a.drawingScale;
         atomStyle.labelFace=a.labelFace.value_or(d.style.labelFace);
-        owner=a.id; bool isolated=true;Vec neighbors;for(auto& b:d.bonds)if(b.a==a.id||b.b==a.id){isolated=false;neighbors=neighbors+d.atom(b.a==a.id?b.b:b.a)->p-a.p;}
+        owner=a.id; bool isolated=true;int doubleBonds=0;Vec neighbors;for(auto& b:d.bonds)if(b.a==a.id||b.b==a.id){isolated=false;if(b.kind==BondKind::Double)++doubleBonds;neighbors=neighbors+d.atom(b.a==a.id?b.b:b.a)->p-a.p;}
         if(!a.labelRuns.empty()&&!a.label.empty()){
             Vec cursor=a.p+a.labelOffset;double base=atomStyle.fontSize*.91;double l=cursor.x,t=cursor.y,r=cursor.x,b=cursor.y;
             for(auto& run:a.labelRuns){Primitive p;p.type=Primitive::Text;p.owner=a.id;p.text=run.text;p.font=run.font;p.fontSize=run.size;p.face=run.face;p.color=run.color;int script=run.face&96;double offset=script==32?run.size*.4:script==64?-run.size*.4:0;p.points={{cursor.x,cursor.y+base-run.size*.91+offset}};labels.push_back(p);r=std::max(r,cursor.x+textWidth(measure,run.text,run.size,run.font,run.face));t=std::min(t,p.points[0].y);b=std::max(b,p.points[0].y+run.size);cursor.x+=textWidth(measure,run.text,run.size,run.font,run.face);}
             boxes[a.id]={l-atomStyle.margin,t-atomStyle.margin,r-l+2*atomStyle.margin,b-t+2*atomStyle.margin};continue;
         }
         // A radical annotates the skeletal vertex; only an explicit label shows C.
-        if(a.element==6&&a.label.empty()&&!a.isotope&&(a.radical||(!isolated&&!a.charge)))continue;
+        if(a.element==6&&a.label.empty()&&!a.isotope&&(a.radical||(!isolated&&!a.charge&&doubleBonds!=2)))continue;
         std::string el=a.label.empty()?symbol(a.element):a.label;double fs=atomStyle.fontSize,w=textWidth(measure,el,fs,atomStyle.labelFont,atomStyle.labelFace);
         double anchor=w/2;
         if(!a.label.empty()){
@@ -199,6 +199,36 @@ Scene makeScene(const Document& d,const Measure& measure){
         Vec best=a.p+a.annotationOffset;
         if(!a.annotationManual){
             std::vector<Vec> candidates={{box.x+box.w,box.y-height*.65},{box.x-width,box.y-height*.65},{box.x+box.w,box.y+box.h-height*.25},{box.x-width,box.y+box.h-height*.25},{a.p.x-width/2,box.y-height-2},{a.p.x-width/2,box.y+box.h+2}};
+            if(a.radical&&!charge){
+                // The midpoint of the widest vacant sector is the missing bond direction.
+                std::vector<double> arms;
+                for(const auto& bond:d.bonds){
+                    int other=bond.a==a.id?bond.b:bond.b==a.id?bond.a:0;
+                    if(!other)continue;
+                    Vec v=d.atom(other)->p-a.p;
+                    if(v.length()>.001)arms.push_back(std::atan2(v.y,v.x));
+                }
+                std::sort(arms.begin(),arms.end());
+                double gap=0,axis=-pi/4;
+                for(size_t j=0;j<arms.size();++j){
+                    double sector=(j+1<arms.size()?arms[j+1]:arms[0]+2*pi)-arms[j];
+                    if(sector>gap){gap=sector;axis=arms[j]+sector*.5;}
+                }
+                candidates.clear();
+                for(int step=0;step<=12;++step)for(int sign:{1,-1}){
+                    if(!step&&sign<0)continue;
+                    double angle=axis+sign*step*pi/12;
+                    Vec u{std::cos(angle),std::sin(angle)};
+                    double radius=fs*.49;
+                    if(box.w>0&&box.h>0){
+                        double dx=u.x>0?box.x+box.w-a.p.x:a.p.x-box.x;
+                        double dy=u.y>0?box.y+box.h-a.p.y:a.p.y-box.y;
+                        double edge=std::min(dx/std::max(.001,std::abs(u.x)),dy/std::max(.001,std::abs(u.y)));
+                        radius=std::max(radius,edge+fs*.21);
+                    }
+                    candidates.push_back(a.p+u*radius-Vec{width/2,height/2});
+                }
+            }
             double bestScore=1e30;
             for(size_t i=0;i<candidates.size();i++){
                 Vec pos=candidates[i];double score=double(i)*.1;

@@ -286,19 +286,20 @@ void abbreviateGroups(){
 
 void clean(){
     Document before=doc;auto originalSelection=selection;auto chosen=selection;
+    bool emptySlot=false;
     if(selection.size()==1&&selection.front()==targetContainer){
         if(auto* r=reaction(targetContainer);r&&targetSlot<r->slots.size())chosen=r->slots[targetSlot].members;
         if(auto* p=plot(targetContainer);p&&targetSlot<p->states.size())chosen=targetAbove?p->states[targetSlot].above:p->states[targetSlot].below;
-        if(chosen.empty())throw std::runtime_error("선택한 구조 삽입 영역이 비어 있습니다.");
+        emptySlot=chosen.empty();
     }
-    auto subset=chosen.empty()?before:before.subset(chosen);std::set<int> requested;
+    auto subset=emptySlot?Document{}:chosen.empty()?before:before.subset(chosen);std::set<int> requested;
     for(auto& a:subset.atoms)requested.insert(a.id);
     for(auto& b:before.bonds)if(contains(chosen,b.id)){requested.insert(b.a);requested.insert(b.b);}
     std::vector<std::vector<int>> components;std::set<int> visited;
     for(auto& a:before.atoms)if(requested.count(a.id)&&!visited.count(a.id)){auto ids=before.component(a.id);visited.insert(ids.begin(),ids.end());components.push_back(std::move(ids));}
-    if(components.empty())throw std::runtime_error("정리할 구조의 원자·결합 또는 구조 삽입 영역을 선택하세요.");
     CleanupReport report;
     auto update=[&](const std::vector<std::string>& values)->std::wstring{
+        if(components.empty())return L"정리할 원자나 결합을 선택한 후 다시 열어 주세요.";
         Document candidate=before;double degrees=numeric(values[1],-36000,36000),factor=numeric(values[2],1,1000)/100.;
         if(values[4]=="0"&&!chosen.empty()){
             report=cleanSelectedStructure(candidate,chosen,values[0]=="1",values[0]=="0",degrees,factor,values[3]=="1",values[3]=="2");
@@ -320,6 +321,10 @@ void clean(){
         g.SetSmoothingMode(SmoothingModeAntiAlias);
         const auto& palette=appearance::palette();
         const float width=float(box.right-box.left)/2, height=float(box.bottom-box.top)-28;
+        if(compared.empty()){
+            ui::drawLabel(g,L"정리할 구조가 없습니다.",{float(box.left),float(box.top),2*width,height},14,palette.text,true,true);
+            return;
+        }
         const auto original=makeScene(before.subset(compared),measure);
         const auto revised=makeScene(doc.subset(compared),measure);
         const float scale=float(std::min({2.,(width-28)/std::max({1.,original.bounds.w,revised.bounds.w}),

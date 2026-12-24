@@ -1,5 +1,8 @@
 #include "layout_refine.h"
 #include "scene.h"
+#include "cdxml.h"
+#include <fstream>
+#include <filesystem>
 #include <iostream>
 #include <stdexcept>
 using namespace yd;
@@ -18,7 +21,153 @@ static Document branchedImport(){
 }
 static Vec centroid(const Document& d){Vec p;for(const auto& a:d.atoms)p=p+a.p;return p*(1./d.atoms.size());}
 static bool samePositions(const Document& a,const Document& b){if(a.atoms.size()!=b.atoms.size())return false;for(size_t i=0;i<a.atoms.size();++i)if(a.atoms[i].p.x!=b.atoms[i].p.x||a.atoms[i].p.y!=b.atoms[i].p.y)return false;return true;}
-int main(){try{
+static double angle(Vec a,Vec b){
+    return std::acos(std::clamp((a.x*b.x+a.y*b.y)/(a.length()*b.length()),-1.,1.))*180/pi;
+}
+static void geometryExamples(bool exportFigures){
+    Document gallery;
+    int slot=0;
+    auto add=[&](const Document& d,std::string caption){
+        const Vec at{110.+220*(slot%3),74.+153*(slot/3)};
+        const auto bounds=makeScene(d).bounds;
+        gallery.append(d,at-Vec{bounds.x+bounds.w/2,bounds.y+bounds.h/2});
+        Object label;
+        label.id=gallery.nextId++;
+        label.kind=ObjectKind::Text;
+        label.color="#244766";
+        label.fontSize=12;
+        label.points={at+Vec{0,58}};
+        label.text=caption;
+        gallery.objects.push_back(label);
+        ++slot;
+    };
+    for(bool side:{true,false}){
+        Document d;
+        int m=d.addAtom({0,0},26),a=d.addAtom({38,-21},8),b=d.addAtom({52,11},8);
+        d.atom(a)->explicitH=d.atom(b)->explicitH=0;
+        d.addBond(m,a);d.addBond(a,b);
+        if(side)d.addBond(m,b);
+        cleanStructure(d,{},false,true);
+        auto u=d.atom(m)->p-d.atom(a)->p,v=d.atom(b)->p-d.atom(a)->p;
+        check(std::abs(angle(u,v)-(side?60:104.5))<.001,"metal peroxide angle");
+        if(side)check(std::abs(u.length()-v.length())<.001,"side-on equilateral");
+        add(d,side?"Side-on / 60°":"End-on / 104.5°");
+    }
+    Document p;
+    std::vector<int> r;
+    for(Vec v:std::vector<Vec>{{-34,0},{-15,-33},{29,-17},{28,16},{-16,28}})r.push_back(p.addAtom(v));
+    p.atom(r[0])->element=27;
+    for(int i:{1,2,4}){p.atom(r[i])->element=8;p.atom(r[i])->explicitH=0;}
+    for(int i=0;i<5;++i)p.addBond(r[i],r[(i+1)%5],i==3?BondKind::Double:i==4?BondKind::Dative:BondKind::Single);
+    p.addBond(r[3],p.addAtom({72,24}));
+    cleanStructure(p,{},false,true);
+    check(p.bonds[3].kind==BondKind::Double,"retained carbonyl bond order");
+    auto scene=makeScene(p);
+    for(int i=0;i<5;++i){
+        auto center=p.atom(r[i])->p;
+        check(std::abs(angle(p.atom(r[(i+4)%5])->p-center,p.atom(r[(i+1)%5])->p-center)-108)<.001,"pentagon angle");
+        double ink=0;
+        for(const auto& primitive:scene.items)if(primitive.owner==p.bonds[i].id&&primitive.type==Primitive::Line)
+            ink=std::max(ink,(primitive.points[1]-primitive.points[0]).length());
+        check(ink>=7,"visible peroxide ring edge");
+    }
+    check(detail::layoutCollisions(p).empty(),"pentagon clearance");
+    add(p,"Five-membered / C=O");
+    for(int arms:{2,3,4}){
+        Document d;
+        int c=d.addAtom({0,0},arms==2?8:arms==3?5:6);
+        if(arms==4)d.atom(c)->label="C";
+        for(int i=0;i<arms;++i){
+            Vec v{std::cos(i*2*pi/arms),std::sin(i*2*pi/arms)};
+            d.addBond(c,d.addAtom(v*(20.+6*i),arms==2?1:9));
+        }
+        cleanStructure(d);
+        int matches=0;
+        for(int i=1;i<=arms;++i)for(int j=1;j<i;++j){
+            double degrees=angle(d.atoms[i].p-d.atom(c)->p,d.atoms[j].p-d.atom(c)->p);
+            if(std::abs(degrees-(arms==2?104.5:arms==3?120:109.5))<.001)++matches;
+        }
+        check(matches==(arms==2?1:arms==3?3:2),"coordination angle projection");
+        add(d,arms==2?"Bent / 104.5°":arms==3?"Trigonal / 120°":"Projected / 109.5°");
+    }
+    Document linear;
+    int c=linear.addAtom({0,0});
+    linear.addBond(c,linear.addAtom({-34,4},8),BondKind::Double);
+    linear.addBond(c,linear.addAtom({35,17},8),BondKind::Double);
+    cleanStructure(linear);
+    check(angle(linear.atoms[1].p-linear.atom(c)->p,linear.atoms[2].p-linear.atom(c)->p)>179.99,"linear CO2");
+    auto linearScene=makeScene(linear);
+    check(std::any_of(linearScene.items.begin(),linearScene.items.end(),[&](const auto& item){
+        return item.owner==c&&item.text=="C";}),"CO2 central carbon remains visible");
+    add(linear,"CO2 / 180°");
+    Document aldehyde;
+    aldehyde.ring({0,0},6,true);
+    auto phenyl=aldehyde.atoms.front();
+    Vec u=phenyl.p*(1/phenyl.p.length()),v{-u.y,u.x};
+    int alpha=aldehyde.addAtom(u*55);
+    aldehyde.addBond(phenyl.id,alpha);
+    aldehyde.addBond(alpha,aldehyde.addAtom(u*72-v*29));
+    int carbon=aldehyde.addAtom(u*72+v*20),oxygen=aldehyde.addAtom(u*105+v*24,8);
+    aldehyde.addBond(alpha,carbon);aldehyde.addBond(carbon,oxygen,BondKind::Double);
+    cleanStructure(aldehyde);
+    check(std::abs((aldehyde.atom(carbon)->p-aldehyde.atom(oxygen)->p).length()-24.8)<.001,"aldehyde C=O length");
+    add(aldehyde,"2-PPA / C=O");
+    Document radical;
+    int a=radical.addAtom({0,0});
+    radical.atom(a)->label="C";radical.atom(a)->radical=2;
+    radical.addBond(a,radical.addAtom({-24,16}));
+    radical.addBond(a,radical.addAtom({25,16}));
+    cleanStructure(radical);
+    Vec vacant=radical.atom(a)->p*2-radical.atoms[1].p-radical.atoms[2].p;
+    bool found=false;
+    auto radicalScene=makeScene(radical);
+    for(auto& item:radicalScene.items)if(item.textRole==13){
+        Vec dot=item.points[0]+Vec{item.fontSize*.25,item.fontSize*.5}-radical.atom(a)->p;
+        found=angle(dot,vacant)<18&&dot.length()>7&&dot.length()<18;
+    }
+    check(found,"radical follows vacant arm");
+    add(radical,"Radical / vacant arm");
+    Document pair;
+    for(int i:{0,1}){
+        int first=pair.addAtom({120.*i,0}),last=pair.addAtom({120.*i+20+32*i,0});
+        pair.addBond(first,last);
+        pair.atom(first)->drawingScale=pair.atom(last)->drawingScale=pair.bonds.back().drawingScale=i?2:.5;
+    }
+    cleanStructure(pair);
+    for(const auto& b:pair.bonds)check(std::abs((pair.atom(b.a)->p-pair.atom(b.b)->p).length()-30)<.001&&b.drawingScale==1&&pair.atom(b.a)->drawingScale==1,"common scale");
+    Document attached;
+    int metal=attached.addAtom({0,0},26),nearO=attached.addAtom({40,1},8);
+    int farO=attached.addAtom({90,14},8),tail=attached.addAtom({110,30}),end=attached.addAtom({130,30});
+    attached.addBond(metal,nearO);attached.addBond(nearO,farO);attached.addBond(farO,tail);attached.addBond(tail,end);
+    cleanStructure(attached);
+    check(std::abs(angle(attached.atom(metal)->p-attached.atom(nearO)->p,
+        attached.atom(farO)->p-attached.atom(nearO)->p)-104.5)<.001,"substituted end-on peroxide");
+    check(std::abs((attached.atom(tail)->p-attached.atom(end)->p).length()-20)<.001,"rigid peroxide tail");
+    Document crowded=p;
+    int extra=crowded.addAtom(crowded.atoms.back().p,9);
+    crowded.addBond(r[3],extra);
+    check(!detail::layoutCollisions(crowded).empty(),"overlapping branches reproduced");
+    cleanStructure(crowded);
+    check(detail::layoutCollisions(crowded).empty(),"crowded pentagon clears locally");
+    Document cyclic=p;
+    cyclic.bonds[3].kind=BondKind::Single;
+    cyclic.atom(r[2])->p=cyclic.atom(r[1])->p+Vec{3,1};
+    cleanStructure(cyclic);
+    check(cyclic.bonds[3].kind==BondKind::Single&&detail::layoutCollisions(cyclic).empty(),"single bond peroxide geometry");
+#ifdef YD_EXAMPLE_EXPORT
+    if(exportFigures){
+        for(auto name:{"GeometryExamples.ydraw","GeometryExamples.svg","GeometryExamples.cdxml"})
+            check(!std::filesystem::exists(name),"example output already exists");
+        std::ofstream("GeometryExamples.ydraw")<<toNative(gallery);
+        std::ofstream("GeometryExamples.svg")<<toSvg(makeScene(gallery));
+        std::ofstream("GeometryExamples.cdxml")<<toCdxml(gallery);
+    }
+#else
+    (void)exportFigures;
+#endif
+}
+int main(int argc,char** argv){try{
+    geometryExamples(argc==2&&std::string(argv[1])=="--examples");
     {
         Document d;
         int m=d.addAtom({0,0},26),a=d.addAtom({0,-34},8),b=d.addAtom({26,-49},8),h=d.addAtom({47,-34},1);

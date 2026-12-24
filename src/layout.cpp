@@ -1,4 +1,5 @@
 #include "model.h"
+#include "drawing_geometry.h"
 #include "structure_templates.h"
 #include "plot_data.h"
 #include "scene.h"
@@ -538,18 +539,29 @@ static bool moveRing(Document& d,const std::vector<int>& comp,const std::vector<
 static void readableRings(Document& d,const std::vector<int>& comp,const std::vector<std::vector<int>>& rings){
     for(const auto& ring:rings){
     std::set<int> edges;bool labelled=false;
-    for(int id:ring)if(!d.atom(id)->label.empty()||!d.atom(id)->labelRuns.empty())labelled=true;for(auto& b:d.bonds)if(has(ring,b.a)&&has(ring,b.b))edges.insert(b.id);
+    for(int id:ring)if(d.atom(id)->element!=6||!d.atom(id)->label.empty()||!d.atom(id)->labelRuns.empty())labelled=true;for(auto& b:d.bonds)if(has(ring,b.a)&&has(ring,b.b)&&b.kind!=BondKind::Hash&&b.kind!=BondKind::Wedge)edges.insert(b.id);
     if(!labelled||edges.empty())continue;
     Vec center;for(int id:ring)center=center+d.atom(id)->p;center=center*(1./ring.size());
     double minimum=std::max(7.,d.style.fontSize*.55);
-    for(int pass=0;pass<24;pass++){
+    for(int pass=0;pass<32;pass++){
         auto scene=makeScene(d);std::map<int,double> visible;
         for(auto& p:scene.items)if(edges.count(p.owner)&&p.type==Primitive::Line&&p.points.size()==2)visible[p.owner]=std::max(visible[p.owner],(p.points[1]-p.points[0]).length());
         bool clear=true;for(int id:edges)if(visible[id]<minimum)clear=false;if(clear)break;
-        std::map<int,Vec> points;for(int id:ring)points[id]=center+(d.atom(id)->p-center)*1.08;
+        std::map<int,Vec> points;for(int id:ring)points[id]=center+(d.atom(id)->p-center)*1.045;
         if(!moveRing(d,comp,ring,points))break;
     }
     }
+}
+// Match the sequence around the ring in either direction. Bond order is user data.
+static bool peroxidePentagon(const Document& d,const std::vector<int>& ring){
+    if(ring.size()!=5)return false;
+    for(int i=0;i<5;++i)if(geometry::metal(d.atom(ring[i])->element)){
+        for(int step:{1,-1}){
+            auto element=[&](int offset){return d.atom(ring[(i+5+step*offset)%5])->element;};
+            if(element(1)==8&&element(2)==8&&element(3)==6&&element(4)==8)return true;
+        }
+    }
+    return false;
 }
 static bool publicationChelate(Document& d,const std::vector<int>& comp,const std::vector<std::vector<int>>& rings){
     const std::vector<int>* chelate=nullptr;
@@ -561,7 +573,7 @@ static bool publicationChelate(Document& d,const std::vector<int>& comp,const st
     if(!chelate)return false;
     // Annotation colors do not encode a spatial projection. Keep them while
     // cleaning the same planar topology as its black-and-white counterpart.
-    for(auto& b:d.bonds)if(has(comp,b.a)&&b.kind==BondKind::Dative)return false;
+    if(!peroxidePentagon(d,*chelate))for(auto& b:d.bonds)if(has(comp,b.a)&&b.kind==BondKind::Dative)return false;
     const auto& ring=*chelate;Vec center;double area=0;
     for(size_t i=0;i<ring.size();i++){Vec a=d.atom(ring[i])->p,b=d.atom(ring[(i+1)%ring.size()])->p;center=center+a;area+=a.x*b.y-a.y*b.x;}
     center=center*(1./ring.size());double turn=(area>=0?1:-1)*2*pi/ring.size(),dot=0,cross=0;
@@ -582,7 +594,21 @@ static bool publicationChelate(Document& d,const std::vector<int>& comp,const st
             // Retain the user's attachment direction, especially for O-H and
             // metal labels; only regularize the geometry inside this tail.
             Vec desired=d.atom(first)->p-d.atom(root)->p;double angle=std::atan2(desired.y,desired.x);
+            if(peroxidePentagon(d,ring)&&d.atom(root)->element==6&&external.size()<=2){
+                Vec radial=d.atom(root)->p-center;
+                angle=std::atan2(radial.y,radial.x);
+                if(external.size()==2){
+                    auto arm=[&](int id){
+                        Vec v=d.atom(id)->p-d.atom(root)->p;
+                        return radial.x*v.y-radial.y*v.x;
+                    };
+                    int other=external.front()==first?external.back():external.front();
+                    bool positive=arm(first)>arm(other)||(arm(first)==arm(other)&&first>other);
+                    angle+=(positive?1:-1)*geometry::tetrahedral/2;
+                }
+            }
             auto ids=branch;ids.push_back(root);Document tail=d.subset(ids);
+            if(geometry::metal(d.atom(root)->element))continue;
             if(!planarLayout(tail,ids,cycles(tail,ids)))continue;
             Vec origin=tail.atom(root)->p,v=tail.atom(first)->p-origin;double rotate=angle-std::atan2(v.y,v.x),c=std::cos(rotate),s=std::sin(rotate);
             for(int id:branch){Vec p=tail.atom(id)->p-origin;d.atom(id)->p=d.atom(root)->p+Vec{c*p.x-s*p.y,s*p.x+c*p.y};}
@@ -665,7 +691,16 @@ static bool planarLayout(Document& d,const std::vector<int>& comp,const std::vec
             std::vector<double> candidates;
             if(fixed.empty()){Vec v=original[next]-original[id];candidates.push_back(std::round(std::atan2(v.y,v.x)/(pi/6))*(pi/6));}
             else if(fixed.size()==2&&neighbors[id].size()==3){Vec outward;for(int f:fixed){Vec v=placed[id]-placed[f];outward=outward+v*(1/std::max(.001,v.length()));}if(outward.length()>.01)candidates.push_back(std::atan2(outward.y,outward.x));}
-            if(candidates.empty()){Vec v=placed[fixed.front()]-placed[id];double base=std::atan2(v.y,v.x);if(linear&&neighbors[id].size()==2)candidates={base+pi};else if(neighbors[id].size()>=4&&d.atom(id)->element==6)candidates={base+pi/3,base-pi/3,base+2*pi/3,base-2*pi/3,base+pi};else if(neighbors[id].size()>=4)candidates={base+pi/2,base+pi,base-pi/2};else candidates={base+2*pi/3,base-2*pi/3};}
+            if(candidates.empty()){Vec v=placed[fixed.front()]-placed[id];double base=std::atan2(v.y,v.x);if(neighbors[id].size()==2){
+                double bend=geometry::twoArms(linear,doubles,d.atom(id)->element);
+                candidates={base+bend,base-bend};
+            }else if(neighbors[id].size()==4&&!geometry::metal(d.atom(id)->element)){
+                if(fixed.size()==1)candidates={base+geometry::tetrahedral,base-geometry::tetrahedral};
+                else{
+                    Vec second=placed[fixed[1]]-placed[id];
+                    candidates={base+pi,std::atan2(second.y,second.x)+pi};
+                }
+            }else if(neighbors[id].size()>=4)candidates={base+pi/2,base+pi,base-pi/2};else candidates={base+2*pi/3,base-2*pi/3};}
             double best=1e100;Vec point;
             for(double angle:candidates){Vec p=placed[id]+unit(angle)*edgeLength(id,next);Vec desired=original[next]-original[id];double score=desired.length()>.001?(unit(angle)-desired*(1/desired.length())).length():0;
                 if(fixed.size()==1&&neighbors[id].size()==2&&d.atom(id)->element==6&&d.atom(next)->element==6){
@@ -700,7 +735,7 @@ static bool tidyMetalEnds(Document& d,const std::vector<int>& comp){
     bool changed=false;
     for(int m:comp){
         int z=d.atom(m)->element;
-        if(!((z>=21&&z<=30)||(z>=39&&z<=48)||(z>=72&&z<=80)))continue;
+        if(!geometry::metal(z))continue;
         Vec center=d.atom(m)->p;
         if((z==78||z==46)&&adj[m].size()==4&&comp.size()==5){
             std::vector<std::pair<double,int>> order;
@@ -732,10 +767,30 @@ static bool tidyMetalEnds(Document& d,const std::vector<int>& comp){
                 d.atom(b)->p=center+dir(axis+side*step)*L;
             }else{
                 int h=adj[b].size()==2?(adj[b][0]==a?adj[b][1]:adj[b][0]):0;
-                if(h&&(d.atom(h)->element!=1||adj[h].size()!=1))continue;
+                // Move an attached organic tail rigidly. A second path back to the
+                // metal denotes a chelate and must be handled by the ring layout.
+                std::vector<int> tail;
+                if(h){
+                    if(geometry::metal(d.atom(h)->element))continue;
+                    tail.push_back(h);
+                    std::set<int> seen{b,h};
+                    for(size_t i=0;i<tail.size();++i)for(int n:adj[tail[i]])
+                        if(seen.insert(n).second)tail.push_back(n);
+                    if(seen.count(m)||seen.count(a))continue;
+                }
+                Vec oldB=d.atom(b)->p;
                 d.atom(a)->p=center+dir(axis)*(L*34/30);
-                d.atom(b)->p=d.atom(a)->p+dir(axis+side*2*step)*L;
-                if(h)d.atom(h)->p=d.atom(b)->p+dir(axis+side*4*step)*L;
+                d.atom(b)->p=d.atom(a)->p+dir(axis+side*(pi-geometry::bent))*L;
+                if(h){
+                    Vec arm=d.atom(h)->p-oldB;
+                    double target=axis+side*2*(pi-geometry::bent);
+                    double rotation=target-std::atan2(arm.y,arm.x);
+                    Vec newH=d.atom(b)->p+dir(target)*L,oldH=d.atom(h)->p;
+                    for(int id:tail){
+                        Vec p=d.atom(id)->p-oldH;
+                        d.atom(id)->p=newH+dir(rotation)*p.x+dir(rotation+pi/2)*p.y;
+                    }
+                }
             }
             changed=true;
         }
@@ -744,11 +799,53 @@ static bool tidyMetalEnds(Document& d,const std::vector<int>& comp){
 }
 static CleanupReport cleanStructureCandidate(Document& d,const std::vector<int>& selection,bool preserveProjection,bool useReferences,std::set<int>& referenceSeeds){
     CleanupReport report;std::set<int> visited;std::set<int> requested(selection.begin(),selection.end());expand(d,requested);for(auto& b:d.bonds)if(requested.count(b.id)){requested.insert(b.a);requested.insert(b.b);}
-    for(auto& seed:d.atoms){if(visited.count(seed.id))continue;auto comp=d.component(seed.id);visited.insert(comp.begin(),comp.end());if(!requested.empty()&&!std::any_of(comp.begin(),comp.end(),[&](int id){return requested.count(id)>0;}))continue;if(comp.size()<2)continue;report.components++;
+    std::set<int> counted;
+    int molecules=0;
+    for(const auto& atom:d.atoms){
+        if(counted.count(atom.id)||(!requested.empty()&&!requested.count(atom.id)))continue;
+        auto ids=d.component(atom.id);
+        counted.insert(ids.begin(),ids.end());
+        if(ids.size()>1&&++molecules>1)break;
+    }
+    const bool multiple=molecules>1;
+    for(auto& seed:d.atoms){if(visited.count(seed.id))continue;auto comp=d.component(seed.id);visited.insert(comp.begin(),comp.end());if(!requested.empty()&&!std::any_of(comp.begin(),comp.end(),[&](int id){return requested.count(id)>0;}))continue;if(comp.size()<2)continue;
+        if(std::any_of(comp.begin(),comp.end(),[&](int id){return d.isLocked(id);}))continue;
+        report.components++;
         Vec center;for(int id:comp)center=center+d.atom(id)->p;center=center*(1./comp.size());bool protect=false,explicitProtect=false,stereo=false;std::vector<double> lengths;auto rings=cycles(d,comp);auto targets=bondTargets(d,rings);
         for(auto& b:d.bonds)if(has(comp,b.a)){lengths.push_back((d.atom(b.a)->p-d.atom(b.b)->p).length()*d.style.bondLength/targets[b.id]);if(b.kind==BondKind::Wedge||b.kind==BondKind::Hash)protect=stereo=true;}
         for(int id:comp){auto* a=d.atom(id);if(a->protect)explicitProtect=true;if(a->protect||(a->element>=21&&a->element<=30)||(a->element>=39&&a->element<=48)||(a->element>=57&&a->element<=80)||a->element>=89)protect=true;}for(auto& b:d.bonds)if(has(comp,b.a)&&(b.kind==BondKind::Dative||b.color!="#000000"))protect=true;
-        if(!preserveProjection&&!stereo&&!explicitProtect&&protect&&tidyMetalEnds(d,comp))continue;
+        if(!preserveProjection&&!explicitProtect&&multiple){
+            // Undo per-molecule display scaling before measuring label clearance.
+            for(int id:comp){
+                auto& a=*d.atom(id);
+                double inverse=1/std::max(.001,a.drawingScale);
+                a.labelOffset=a.labelOffset*inverse;
+                a.labelAdjustment=a.labelAdjustment*inverse;
+                if(a.annotationManual)a.annotationOffset=a.annotationOffset*inverse;
+                for(auto& run:a.labelRuns)run.size*=inverse;
+                a.drawingScale=1;
+            }
+            for(auto& b:d.bonds)if(has(comp,b.a))b.drawingScale=1;
+            std::sort(lengths.begin(),lengths.end());
+            double median=lengths[lengths.size()/2];
+            if(median>.001)for(int id:comp){
+                auto& a=*d.atom(id);
+                a.p=center+(a.p-center)*(d.style.bondLength/median);
+            }
+        }
+        if(!preserveProjection&&!explicitProtect&&std::any_of(rings.begin(),rings.end(),
+           [&](const auto& r){return peroxidePentagon(d,r);})){
+            // Move pendant groups with the ring. Preserve bond types including an imported C=O.
+            if((rings.size()==1&&planarLayout(d,comp,rings))||publicationChelate(d,comp,rings)){
+                ++report.regularRings;
+                readableRings(d,comp,rings);
+                continue;
+            }
+        }
+        if(!preserveProjection&&!stereo&&!explicitProtect&&protect&&tidyMetalEnds(d,comp)){
+            readableRings(d,comp,rings);
+            continue;
+        }
         if(draftedArylScaffold(d,comp,rings)){report.protectedComponents++;continue;}
         if(preserveProjection){
             if(!lengths.empty()){std::sort(lengths.begin(),lengths.end());double median=lengths[lengths.size()/2];if(median>.001){double scale=d.style.bondLength/median;for(int id:comp){auto* atom=d.atom(id);atom->p=center+(atom->p-center)*scale;atom->labelOffset=atom->labelOffset*scale;atom->labelAdjustment=atom->labelAdjustment*scale;}}}
@@ -843,11 +940,20 @@ CleanupReport cleanStructure(Document& d,const std::vector<int>& selection,bool 
             if(std::any_of(comp.begin(),comp.end(),[&](int id){return referenceSeeds.count(id)>0;}))continue;
             if(!std::any_of(comp.begin(),comp.end(),[&](int id){return (d.atom(id)->p-original.atom(id)->p).length()>.001;}))continue;
             detail::refineLayoutCollisions(d,comp,before);
-            if(sameCleanupGeometry(original,d,comp)){
+            if(report.components==1&&sameCleanupGeometry(original,d,comp)){
                 std::set<int> owners(comp.begin(),comp.end());for(const auto& b:d.bonds)if(owners.count(b.a))owners.insert(b.id);
                 auto count=[&](const detail::LayoutCollisions& collisions){return std::count_if(collisions.begin(),collisions.end(),[&](const auto& p){return owners.count(p.first)||owners.count(p.second);});};
                 if(count(before)<=count(detail::layoutCollisions(d)))for(int id:comp)*d.atom(id)=*original.atom(id);
             }
+        }
+    }
+    if(!preserveProjection&&!detail::layoutCollisions(d).empty()){
+        std::set<int> visited;
+        for(const auto& atom:d.atoms)if(!visited.count(atom.id)){
+            auto comp=d.component(atom.id);
+            visited.insert(comp.begin(),comp.end());
+            if(std::any_of(comp.begin(),comp.end(),[&](int id){return (d.atom(id)->p-original.atom(id)->p).length()>.001;}))
+                detail::clearNearbyOverlaps(d,comp);
         }
     }
     auto after=detail::layoutCollisions(d);std::set<int> rejected;
@@ -860,6 +966,7 @@ CleanupReport cleanStructure(Document& d,const std::vector<int>& selection,bool 
     std::set<int> restored;
     for(int id:rejected){if(restored.count(id))continue;auto comp=d.component(id);bool moved=false;
         for(int atom:comp){moved=moved||(d.atom(atom)->p-original.atom(atom)->p).length()>.001;*d.atom(atom)=*original.atom(atom);restored.insert(atom);report.referenceComponents-=int(referenceSeeds.count(atom));}
+        for(auto& edge:d.bonds)if(has(comp,edge.a))edge.drawingScale=original.bond(edge.id)->drawingScale;
         if(moved){report.protectedComponents++;report.regularRings=std::max(0,report.regularRings-int(cycles(d,comp).size()));}
     }
     return report;
@@ -886,6 +993,7 @@ CleanupReport cleanSelectedStructure(Document& d,const std::vector<int>& selecti
         for(auto& atom:fragment.atoms){auto p=atom.p-newCenter;atom.p=oldCenter+Vec{cosine*p.x-sine*p.y,sine*p.x+cosine*p.y};if(anchors.count(atom.id))atom.p=d.atom(atom.id)->p;}
     }
     Document candidate=d;for(auto& atom:fragment.atoms)*candidate.atom(atom.id)=atom;
+    for(const auto& edge:fragment.bonds)candidate.bond(edge.id)->drawingScale=edge.drawingScale;
     auto before=detail::layoutCollisions(d),after=detail::layoutCollisions(candidate);
     for(const auto& collision:after)if(!before.count(collision)){report.protectedComponents++;return report;}
     d=std::move(candidate);return report;

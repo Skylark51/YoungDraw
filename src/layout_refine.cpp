@@ -17,6 +17,88 @@ bool better(const Score& a,const Score& b){
     return a.density<b.density-1e-7*std::max(1.,b.density);
 }
 }
+// Rigid local alternatives for crowded coordination drawings and adjacent molecules.
+void clearNearbyOverlaps(Document& d,const std::vector<int>& comp){
+    std::set<int> ids(comp.begin(),comp.end()),owners=ids;
+    std::map<int,std::vector<int>> adj;
+    for(int id:comp)if(d.atom(id)->protect||d.isLocked(id))return;
+    bool stereo=false;
+    for(const auto& b:d.bonds)if(ids.count(b.a)){
+        owners.insert(b.id);
+        adj[b.a].push_back(b.b);
+        adj[b.b].push_back(b.a);
+        if(b.kind==BondKind::Wedge||b.kind==BondKind::Hash)stereo=true;
+    }
+    auto contacts=[&](){
+        LayoutCollisions result;
+        for(auto pair:layoutCollisions(d))
+            if(owners.count(pair.first)||owners.count(pair.second))result.insert(pair);
+        return result;
+    };
+    auto current=contacts();
+    int budget=160;
+    while(!current.empty()&&budget>0){
+        std::map<int,Vec> saved,best;
+        for(int id:comp)saved[id]=d.atom(id)->p;
+        auto score=current.size();
+        double cost=1e100;
+        auto consider=[&](const std::vector<int>& moving){
+            --budget;
+            double movement=0;
+            for(int id:moving)movement+=(d.atom(id)->p-saved.at(id)).length();
+            auto trial=contacts();
+            if(trial.size()<current.size()&&std::includes(current.begin(),current.end(),trial.begin(),trial.end())&&
+               (trial.size()<score||(trial.size()==score&&movement<cost))){
+                best.clear();
+                for(int id:moving)best[id]=d.atom(id)->p;
+                cost=movement;
+                score=trial.size();
+            }
+            for(int id:moving)d.atom(id)->p=saved.at(id);
+        };
+        bool external=false;
+        for(auto pair:current)if(!owners.count(pair.first)||!owners.count(pair.second))external=true;
+        if(external){
+            for(int step=1;step<=8&&score&&budget>0;++step)for(int i=0;i<12;++i){
+                double angle=i*pi/6;
+                Vec delta=Vec{std::cos(angle),std::sin(angle)}*(step*d.style.bondLength*.125);
+                for(int id:comp)d.atom(id)->p=saved.at(id)+delta;
+                consider(comp);
+            }
+        }
+        if(!stereo&&score){
+            for(int root:comp){
+                if(!budget||!score)break;
+                if(adj[root].size()<2)continue;
+                if(d.atom(root)->element==8&&std::any_of(adj[root].begin(),adj[root].end(),
+                    [&](int n){return metal(d.atom(n)->element);}))continue;
+                for(int first:adj[root]){
+                    if(budget<=0||!score)break;
+                    std::vector<int> branch{first};
+                    std::set<int> seen{first,root};
+                    bool closure=false;
+                    for(size_t i=0;i<branch.size();++i)for(int next:adj[branch[i]]){
+                        if(next==root&&i)closure=true;
+                        if(seen.insert(next).second)branch.push_back(next);
+                    }
+                    if(closure||(!metal(d.atom(root)->element)&&branch.size()>comp.size()/2))continue;
+                    // Rotate the whole substituent, keeping every internal bond and ring intact.
+                    for(int n=1;n<=8&&score&&budget>0;++n)for(int sign:{1,-1}){
+                        double angle=sign*n*pi/24,c=std::cos(angle),s=std::sin(angle);
+                        for(int id:branch){
+                            Vec v=saved.at(id)-saved.at(root);
+                            d.atom(id)->p=saved.at(root)+Vec{c*v.x-s*v.y,s*v.x+c*v.y};
+                        }
+                        consider(branch);
+                    }
+                }
+            }
+        }
+        if(best.empty())break;
+        for(auto p:best)d.atom(p.first)->p=p.second;
+        current=contacts();
+    }
+}
 void refineLayoutCollisions(Document& d,const std::vector<int>& comp,
                             const LayoutCollisions& originalCollisions){
     // Never reinterpret stereochemical, coordination, or explicitly fixed drawings.
