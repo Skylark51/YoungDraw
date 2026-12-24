@@ -22,6 +22,8 @@ extern OrbitalKind orbitalKind;
 // Canvas viewport and active pointer gesture
 extern int ww, wh;
 inline constexpr int left=180, top=122, bottom=34;
+inline constexpr int sidebarTile=44,sidebarGap=4;
+inline constexpr int wideSidebar=4*sidebarTile+3*sidebarGap+24;
 extern int right;
 extern double zoom;
 extern Vec origin, mouse, down, panOrigin, annotationStart;

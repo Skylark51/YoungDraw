@@ -22,6 +22,11 @@
 namespace yd::editor {
 namespace {
 constexpr int drawingPanelBottom=717;
+int rightPanelBottom(){
+    if(showLayers)return 737;
+    if(isolatedStructureEditing)return 406;
+    return right>=wideSidebar?404:500;
+}
 int topOffset=0,leftOffset=0,rightOffset=0,topLimit=0;
 std::vector<int> favorites;
 bool favoritesLoaded=false;
@@ -120,7 +125,7 @@ bool scrollTools(Vec at,int delta){
     int* offset=nullptr,limit=0;
     if(at.y<89){offset=&topOffset;limit=topLimit;}
     else if(at.x<left){offset=&leftOffset;limit=std::max(0,drawingPanelBottom-(wh-bottom));}
-    else if(at.x>=ww-right){offset=&rightOffset;limit=std::max(0,(showLayers?737:490)-(wh-bottom));}
+    else if(at.x>=ww-right){offset=&rightOffset;limit=std::max(0,rightPanelBottom()-(wh-bottom));}
     if(!offset)return false;
     *offset=std::clamp(*offset+delta,0,limit);
     hideTooltip();repaintOnly();return true;
@@ -399,7 +404,7 @@ void paint(HDC dc,bool reuseScene){std::vector<ui::HelpRegion> regionHelp;const 
  }
  if(auto* hovered=doc.atom(hoverAtom)){Vec p=screen(hovered->p);Pen pen(accent,1);const float radius=float(isBenzeneTool()?benzenePickRadius:atomPickRadius);g.DrawRectangle(&pen,float(p.x)-radius,float(p.y)-radius,radius*2,radius*2);}if(boxing){Pen p(accent,1);p.SetDashStyle(DashStyleDash);g.DrawRectangle(&p,float(std::min(down.x,mouse.x)),float(std::min(down.y,mouse.y)),float(std::abs(down.x-mouse.x)),float(std::abs(down.y-mouse.y)));}if(drawing){if(tool==Orbital){auto transform=g.Save();g.TranslateTransform(float(origin.x),float(origin.y));g.ScaleTransform(float(zoom),float(zoom));render(g,makeScene(draftOrbital(mouse),measure),false,true);g.Restore(transform);}else if(tool==Arrow||tool==Curve||tool==Fishhook||tool==Straight||tool==Resonance||tool==Interaction){Document preview=doc;preview.objects.push_back(draftArrow(mouse));auto all=makeScene(preview,measure);Scene arrow;for(auto& item:all.items)if(item.owner==-1)arrow.items.push_back(item);auto transform=g.Save();g.TranslateTransform(float(origin.x),float(origin.y));g.ScaleTransform(float(zoom),float(zoom));render(g,arrow,false,true);g.Restore(transform);}else{Pen p(accent,1.5);p.SetDashStyle(DashStyleDash);const auto begin=startAtom?screen(doc.atom(startAtom)->p):down,end=screen(endpoint(mouse));g.DrawLine(&p,float(begin.x),float(begin.y),float(end.x),float(end.y));}}g.Restore(state);
  float rx=float(ww-right);fill(g,{rx,float(top),float(right),float(wh-top-bottom)},palette.panel);const RectF rightClip(rx,89,float(right),float(std::max(0,wh-bottom-89)));
- rightOffset=std::min(rightOffset,std::max(0,(showLayers?737:490)-(wh-bottom)));
+ rightOffset=std::min(rightOffset,std::max(0,rightPanelBottom()-(wh-bottom)));
  const auto rightHits=hits.size();auto rightState=g.Save();g.SetClip(rightClip);g.TranslateTransform(0,float(-rightOffset));
  button(g,175,L"도구",{rx+12,91,float((right-30)/2),28},!showLayers);button(g,176,L"레이어",{rx+18+(right-30)/2,91,float((right-30)/2),28},showLayers);
  if(showLayers){
@@ -408,31 +413,47 @@ void paint(HDC dc,bool reuseScene){std::vector<ui::HelpRegion> regionHelp;const 
     button(g,110,L"구조 정리  Ctrl+Shift+K",{rx+12,124,float(right-24),30});button(g,113,L"구조·이미지 파일 삽입",{rx+12,204,float(right-24),30});button(g,165,L"크기 조정  Ctrl+K",{rx+12,244,float(right-24),30});
     text(g,L"이 단계의 구조만 편집합니다.",rx+16,304,13,ink,true);text(g,L"상단 적용 또는 Ctrl+S: 반영",rx+16,342,12,muted);text(g,L"취소 / 창 닫기: 변경 버리기",rx+16,372,12,muted);
  }else{
-    auto tile=[&](int id,const wchar_t* label,RectF box,bool active=false){
-        hits.push_back({id,box});
-        const bool hovered=box.Contains(float(mouse.x),float(mouse.y));
-        const auto fg=active?palette.onAccent:palette.text;
-        appearance::rounded(g,box,7,active?palette.accent:hovered?palette.hover:palette.raised);
-        constexpr float iconSize=26;
-        icon(g,id,{box.X+(box.Width-iconSize)*.5f,box.Y,iconSize,iconSize},fg);
-        ui::drawLabel(g,label,{box.X-2,box.Y+28,48,15},
-                      9.5f,fg,false,true);
+    const int columns=right>=wideSidebar?4:2;
+    const int pitch=sidebarTile+sidebarGap;
+    Gdiplus::Font font(ui::interfaceFont(),10.f,FontStyleRegular,UnitPixel);
+    StringFormat format(StringFormat::GenericTypographic());
+    format.SetAlignment(StringAlignmentCenter);
+    format.SetLineAlignment(StringAlignmentCenter);
+    format.SetFormatFlags(StringFormatFlagsNoWrap);
+    auto grid=[&](float y,std::initializer_list<std::pair<int,const wchar_t*>> tools){
+        int i=0;
+        for(auto [id,label]:tools){
+            int row=i/columns;
+            int count=std::min(columns,int(tools.size())-row*columns);
+            float x=rx+(right-count*pitch+sidebarGap)/2+(i%columns)*pitch;
+            RectF box{x,y+row*pitch,sidebarTile,sidebarTile};
+            bool active=id==mechanismManagerCommand||id==plotManagerCommand||
+                        (id==182&&sidebarPage==0)||(id==183&&sidebarPage==1);
+            hits.push_back({id,box});
+            const auto fg=active?palette.onAccent:palette.text;
+            const bool hovered=box.Contains(float(mouse.x),float(mouse.y));
+            appearance::rounded(g,box,5,active?palette.accent:hovered?palette.hover:palette.raised);
+            // The mechanism glyphs occupy only the upper half of the icon canvas.
+            bool upper=id==mechanismManagerCommand||id==includeMechanismCommand||id==120;
+            icon(g,id,{box.X+9,box.Y+(upper?8.f:2.f),26,26},fg);
+            SolidBrush brush(fg);
+            auto state=g.Save();
+            g.SetTextRenderingHint(TextRenderingHintClearTypeGridFit);
+            g.DrawString(label,-1,&font,RectF(box.X,box.Y+26,box.Width,16),&format,&brush);
+            g.Restore(state);
+            ++i;
+        }
+        return y+((i+columns-1)/columns)*pitch;
     };
-    constexpr float height=44,gap=4;
-    constexpr int columns=2;
-    constexpr float width=44;
-    const float gridX=rx+(right-2*width-gap)/2;
-    auto grid=[&](float y,std::initializer_list<std::pair<int,const wchar_t*>> tools){int i=0;for(auto item:tools){tile(item.first,item.second,{gridX+(i%columns)*(width+gap),y+(i/columns)*(height+gap),width,height},item.first==mechanismManagerCommand||item.first==plotManagerCommand||(item.first==182&&sidebarPage==0)||(item.first==183&&sidebarPage==1));++i;}return y+((i+columns-1)/columns)*(height+gap);};
-    float y=grid(124,{{110,L"정리"},{112,L"보관"}});
-    y=grid(y,{{182,L"메커니즘"},{183,L"그래프"}})+4;
+    float y=grid(130,{{110,L"정리"},{112,L"보관"},{182,L"메커니즘"},{183,L"그래프"}});
     if(sidebarPage==1){
         y=grid(y,{{plotManagerCommand,L"관리"},{130,L"새 작성"}});
-        text(g,L"그래프를 선택 → 관리",rx+12,y+12,11,muted);
+        ui::drawLabel(g,L"그래프를 선택 → 관리",{rx,y+4,float(right),18},11,muted,false,true);
+        y+=24;
     }else{
         y=grid(y,{{mechanismManagerCommand,L"관리"},{includeMechanismCommand,L"편입"},{120,L"새 작성"},{recognizeMechanismCommand,L"인식"}});
     }
-
-    y=std::max(y+6.f,326.f);
+    y+=8;
     rule(g,rx+12,y,rx+float(right-12),y,border);
     text(g,L"선택 속성",rx+12,y+10,12,ink);
     if(summary.labels||summary.lines){
@@ -453,7 +474,7 @@ void paint(HDC dc,bool reuseScene){std::vector<ui::HelpRegion> regionHelp;const 
 
  }
  g.Restore(rightState);clipHits(rightHits,rightClip,0,float(-rightOffset));
- if(wh-bottom<(showLayers?737:490))text(g,L"↕ 휠",rx+float(right-44),91,10,muted);
+ if(wh-bottom<rightPanelBottom())text(g,L"↕ 휠",rx+float(right-44),91,10,muted);
  fill(g,{0,float(wh-bottom),float(ww),float(bottom)},palette.chrome);rule(g,0,float(wh-bottom),float(ww),float(wh-bottom),border);text(g,status,14,float(wh-bottom+9),11,muted);Graphics out(dc);presentBuffer(out,*paintBuffer);ui::setRegionHelp(win,regionHelp);}
 
 } // namespace yd::editor

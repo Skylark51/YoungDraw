@@ -1703,12 +1703,12 @@ void sidebarLayoutChecks(HWND hwnd){
     auto repaint=[&](){HDC dc=graphics.GetHDC();paint(dc);graphics.ReleaseHDC(dc);};
     auto hit=[&](int id)->RectF{for(const auto& h:hits)if(h.id==id)return h.box;return {};};
     CLSID png={0x557cf406,0x1a04,0x11d3,{0x9a,0x73,0x00,0x00,0xf8,0x1e,0xf3,0x2e}};
-    for(int panelWidth:{260,180}){
+    for(int panelWidth:{260,wideSidebar,180}){
         right=panelWidth;repaint();
         check(hit(elementPresetCommand).Y-hit(213).GetBottom()>=24,"preset spacing below drawing tools");
         check(hit(editAllTextCommand).Y>hit(150).GetBottom()&&hit(editAllTextCommand).Width==hit(150).Width&&!helpText(editAllTextCommand).empty(),"whole-document font button sits directly below text style control");
-        check(hit(110).Y==hit(112).Y&&hit(182).Y==hit(183).Y&&hit(182).Y>hit(110).Y,"sidebar keeps cleanup/storage above mechanism/graph at both widths");
-        check(hit(mechanismManagerCommand).Y==hit(includeMechanismCommand).Y&&hit(120).Y==hit(recognizeMechanismCommand).Y&&hit(120).Y>hit(includeMechanismCommand).Y,"mechanism actions retain two aligned columns");
+        check(hit(110).Y==hit(112).Y&&hit(182).Y==hit(183).Y&&hit(182).Y==hit(110).Y+(panelWidth>=wideSidebar?0:48),"responsive sidebar row");
+        check(hit(mechanismManagerCommand).Y==hit(includeMechanismCommand).Y&&hit(120).Y==hit(recognizeMechanismCommand).Y&&hit(120).Y==hit(includeMechanismCommand).Y+(panelWidth>=wideSidebar?0:48),"responsive action row");
         for(int id:{110,112,182,183,mechanismManagerCommand,includeMechanismCommand,120,recognizeMechanismCommand}){
             check(hit(id).Height==44&&hit(id).Width==44&&hit(id).GetRight()<=ww-12,"sidebar buttons match top toolbar dimensions");
         }
@@ -1717,8 +1717,11 @@ void sidebarLayoutChecks(HWND hwnd){
     check(hit(editAllTextCommand).Height==29&&hit(editAllTextCommand).GetBottom()<=wh-bottom,"whole-document font button remains reachable by scrolling in a small window");
     wh=1040;scrollTools({30,400},-10000);repaint();
     check(snapshot.Save(L"right-sidebar-narrow.png",&png,nullptr)==Ok,"render narrow sidebar");
-    right=260;repaint();
+    right=wideSidebar;repaint();
     check(snapshot.Save(L"right-sidebar-mechanism.png",&png,nullptr)==Ok,"render mechanism sidebar");
+    std::unique_ptr<Bitmap> panel(snapshot.Clone(ww-right,89,right,160,PixelFormat32bppARGB));
+    check(panel&&panel->Save(L"sidebar-tools.png",&png,nullptr)==Ok,"capture centered action labels");
+    check(hit(110).X==ww-right+12&&hit(183).GetRight()==ww-12,"equal sidebar insets");
     auto before=toNative(doc);const bool originalDirty=dirty;
     command(183);repaint();
     check(hit(plotManagerCommand).Y==hit(130).Y&&hit(plotManagerCommand).Height==44&&hit(130).Width==44,"graph actions match the top row");
@@ -1928,9 +1931,9 @@ int main(int argc,char** argv){
             auto present=[&](int id){return hit(id).Width>0;};
             sidebarPage=0;showLayers=false;repaint();
             check(present(mechanismManagerCommand)&&present(includeMechanismCommand)&&present(120)&&present(recognizeMechanismCommand),"mechanism sidebar exposes manager, selected structure inclusion, new and recognize");
-            check(hit(mechanismManagerCommand).Y==hit(includeMechanismCommand).Y&&hit(120).Y==hit(recognizeMechanismCommand).Y&&hit(120).Y>hit(includeMechanismCommand).Y,"mechanism actions use two rows with management and inclusion first");
-            check(hit(110).Y==hit(112).Y&&hit(182).Y==hit(183).Y&&hit(182).Y>hit(110).Y,"cleanup and storage occupy the row above mechanism and graph");
-            for(int id:{110,112,182,183,mechanismManagerCommand,includeMechanismCommand,120,recognizeMechanismCommand})check(hit(id).Height==44&&hit(id).Width==44,"sidebar uses toolbar dimensions in both columns");
+            check(hit(mechanismManagerCommand).Y==hit(includeMechanismCommand).Y&&hit(120).Y==hit(recognizeMechanismCommand).Y&&hit(120).Y==hit(includeMechanismCommand).Y,"mechanism actions use one row with management and inclusion first");
+            check(hit(110).Y==hit(112).Y&&hit(182).Y==hit(183).Y&&hit(182).Y==hit(110).Y,"cleanup and storage share the mechanism and graph row");
+            for(int id:{110,112,182,183,mechanismManagerCommand,includeMechanismCommand,120,recognizeMechanismCommand})check(hit(id).Height==44&&hit(id).Width==44,"sidebar uses toolbar dimensions in all columns");
             const int fullRight=right;right=180;repaint();check(hit(182).Y>hit(110).Y&&hit(120).Y>hit(mechanismManagerCommand).Y&&hit(120).GetRight()<=ww-12,"narrow sidebar wraps action cards into another row");right=fullRight;repaint();
             check(!present(111)&&hit(mechanismManagerCommand).Width==hit(182).Width,"sidebar keeps action and tab columns aligned without a duplicate template entry");
             figureMenuChecks(hwnd);auto layoutMenu=GetSubMenu(GetMenu(hwnd),3);
