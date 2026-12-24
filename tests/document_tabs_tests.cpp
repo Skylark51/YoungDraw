@@ -1705,11 +1705,12 @@ void sidebarLayoutChecks(HWND hwnd){
     CLSID png={0x557cf406,0x1a04,0x11d3,{0x9a,0x73,0x00,0x00,0xf8,0x1e,0xf3,0x2e}};
     for(int panelWidth:{260,180}){
         right=panelWidth;repaint();
+        check(hit(elementPresetCommand).Y-hit(213).GetBottom()>=24,"preset spacing below drawing tools");
         check(hit(editAllTextCommand).Y>hit(150).GetBottom()&&hit(editAllTextCommand).Width==hit(150).Width&&!helpText(editAllTextCommand).empty(),"whole-document font button sits directly below text style control");
         check(hit(110).Y==hit(112).Y&&hit(182).Y==hit(183).Y&&hit(182).Y>hit(110).Y,"sidebar keeps cleanup/storage above mechanism/graph at both widths");
         check(hit(mechanismManagerCommand).Y==hit(includeMechanismCommand).Y&&hit(120).Y==hit(recognizeMechanismCommand).Y&&hit(120).Y>hit(includeMechanismCommand).Y,"mechanism actions retain two aligned columns");
         for(int id:{110,112,182,183,mechanismManagerCommand,includeMechanismCommand,120,recognizeMechanismCommand}){
-            check(hit(id).Height==78&&hit(id).Width==(panelWidth-30)/2.f&&hit(id).GetRight()<=ww-12,"enlarged sidebar cards fit within the panel");
+            check(hit(id).Height==44&&hit(id).Width==44&&hit(id).GetRight()<=ww-12,"sidebar buttons match top toolbar dimensions");
         }
     }
     wh=600;scrollTools({30,400},10000);repaint();
@@ -1720,7 +1721,7 @@ void sidebarLayoutChecks(HWND hwnd){
     check(snapshot.Save(L"right-sidebar-mechanism.png",&png,nullptr)==Ok,"render mechanism sidebar");
     auto before=toNative(doc);const bool originalDirty=dirty;
     command(183);repaint();
-    check(hit(plotManagerCommand).Y==hit(130).Y&&hit(plotManagerCommand).Height==78,"graph actions share an enlarged row");
+    check(hit(plotManagerCommand).Y==hit(130).Y&&hit(plotManagerCommand).Height==44&&hit(130).Width==44,"graph actions match the top row");
     check(snapshot.Save(L"right-sidebar-graph.png",&png,nullptr)==Ok,"render graph sidebar");
     command(176);repaint();
     check(hit(181).Height>0,"layer controls remain available");
@@ -1929,7 +1930,7 @@ int main(int argc,char** argv){
             check(present(mechanismManagerCommand)&&present(includeMechanismCommand)&&present(120)&&present(recognizeMechanismCommand),"mechanism sidebar exposes manager, selected structure inclusion, new and recognize");
             check(hit(mechanismManagerCommand).Y==hit(includeMechanismCommand).Y&&hit(120).Y==hit(recognizeMechanismCommand).Y&&hit(120).Y>hit(includeMechanismCommand).Y,"mechanism actions use two rows with management and inclusion first");
             check(hit(110).Y==hit(112).Y&&hit(182).Y==hit(183).Y&&hit(182).Y>hit(110).Y,"cleanup and storage occupy the row above mechanism and graph");
-            for(int id:{110,112,182,183,mechanismManagerCommand,includeMechanismCommand,120,recognizeMechanismCommand})check(hit(id).Height==78&&hit(id).Width==115,"sidebar uses larger cards across two equal columns");
+            for(int id:{110,112,182,183,mechanismManagerCommand,includeMechanismCommand,120,recognizeMechanismCommand})check(hit(id).Height==44&&hit(id).Width==44,"sidebar uses toolbar dimensions in both columns");
             const int fullRight=right;right=180;repaint();check(hit(182).Y>hit(110).Y&&hit(120).Y>hit(mechanismManagerCommand).Y&&hit(120).GetRight()<=ww-12,"narrow sidebar wraps action cards into another row");right=fullRight;repaint();
             check(!present(111)&&hit(mechanismManagerCommand).Width==hit(182).Width,"sidebar keeps action and tab columns aligned without a duplicate template entry");
             figureMenuChecks(hwnd);auto layoutMenu=GetSubMenu(GetMenu(hwnd),3);

@@ -833,6 +833,7 @@ static CleanupReport cleanStructureCandidate(Document& d,const std::vector<int>&
                 a.p=center+(a.p-center)*(d.style.bondLength/median);
             }
         }
+        if(!preserveProjection&&geometry::alignTerminalGroup(d,seed.id))continue;
         if(!preserveProjection&&!explicitProtect&&std::any_of(rings.begin(),rings.end(),
            [&](const auto& r){return peroxidePentagon(d,r);})){
             // Move pendant groups with the ring. Preserve bond types including an imported C=O.
@@ -940,7 +941,7 @@ CleanupReport cleanStructure(Document& d,const std::vector<int>& selection,bool 
             if(std::any_of(comp.begin(),comp.end(),[&](int id){return referenceSeeds.count(id)>0;}))continue;
             if(!std::any_of(comp.begin(),comp.end(),[&](int id){return (d.atom(id)->p-original.atom(id)->p).length()>.001;}))continue;
             detail::refineLayoutCollisions(d,comp,before);
-            if(report.components==1&&sameCleanupGeometry(original,d,comp)){
+            if(report.components==1&&sameCleanupGeometry(original,d,comp)&&!geometry::alignTerminalGroup(d,atom.id,false)){
                 std::set<int> owners(comp.begin(),comp.end());for(const auto& b:d.bonds)if(owners.count(b.a))owners.insert(b.id);
                 auto count=[&](const detail::LayoutCollisions& collisions){return std::count_if(collisions.begin(),collisions.end(),[&](const auto& p){return owners.count(p.first)||owners.count(p.second);});};
                 if(count(before)<=count(detail::layoutCollisions(d)))for(int id:comp)*d.atom(id)=*original.atom(id);

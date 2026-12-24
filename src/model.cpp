@@ -181,6 +181,7 @@ void setBondKind(Document& d,int id,BondKind kind){
     auto* b=d.bond(id);if(!b)return;auto* a=d.atom(b->a);auto* z=d.atom(b->b);if(!a||!z)return;
     double old=bondLengthScale(a->element,z->element,b->kind);b->kind=kind;
     adjustTerminalBond(d,*b,old);b->customOrder.clear();b->customDisplay.clear();
+    geometry::alignTerminalGroup(d,b->a);
 }
 void setAtomElement(Document& d,int id,int element){
     auto* a=d.atom(id);if(!a)return;int old=a->element;if(old==element)return;
@@ -188,6 +189,7 @@ void setAtomElement(Document& d,int id,int element){
     for(auto& b:d.bonds)if(b.a==id||b.b==id){auto* other=d.atom(b.a==id?b.b:b.a);if(other)affected.push_back({b.id,bondLengthScale(old,other->element,b.kind)});}
     a->element=element;
     for(auto& edge:affected)adjustTerminalBond(d,*d.bond(edge.first),edge.second);
+    geometry::alignTerminalGroup(d,id);
 }
 double defaultBondLength(const Document& d,int id,BondKind kind,int element){
     auto* atom=d.atom(id);double scale=atom?atom->drawingScale:1;double length=d.style.bondLength*scale*bondLengthScale(atom?atom->element:6,element,kind);

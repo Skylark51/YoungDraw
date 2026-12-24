@@ -1,3 +1,4 @@
+#include "drawing_geometry.h"
 #include "scene.h"
 #include "ligand_spatial.h"
 #include "plot_data.h"
@@ -138,6 +139,16 @@ static std::vector<int> ringPath(const Document& d,const Bond& skip){
     if(!prev.count(skip.b))return {};std::vector<int> path;for(int n=skip.b;n!=-1;n=prev[n])path.push_back(n);return path;
 }
 Scene makeScene(const Document& d,const Measure& measure){
+    if(auto shown=geometry::withFormylHydrogens(d)){
+        auto result=makeScene(*shown,measure);
+        for(size_t i=d.bonds.size();i<shown->bonds.size();++i){
+            const auto& bond=shown->bonds[i];
+            for(auto& item:result.items)if(item.owner==bond.id||item.owner==bond.b)item.owner=bond.a;
+            result.objectBounds.erase(bond.id);
+            result.objectBounds.erase(bond.b);
+        }
+        return result;
+    }
     Scene s;std::map<int,Rect> boxes;std::vector<Primitive> labels;
     int owner=0;std::string strokeColor="#000000"; auto line=[&](Vec a,Vec b,double w,int dash=0){Primitive p;p.points={a,b};p.width=w;p.dash=dash;p.owner=owner;p.color=strokeColor;s.items.push_back(p);};
     for(auto& a:d.atoms){
@@ -333,6 +344,31 @@ Scene makeScene(const Document& d,const Measure& measure){
         }
         return from+v*std::clamp(end,0.,1.);
     };
+    // Rectangular glyph bounds remove more ink on diagonals. Use the shortest
+    // clear span for equivalent arms, without moving the atomic centers.
+    std::map<int,double> equalSpan;
+    for(const auto& center:d.atoms){
+        if(!boxes.count(center.id))continue;
+        std::vector<int> arms;
+        int element=0;
+        double minimum=1e30,longest=0,shortest=1e30;
+        for(const auto& bond:d.bonds)if(bond.a==center.id||bond.b==center.id){
+            int other=bond.a==center.id?bond.b:bond.a;
+            const auto& tip=*d.atom(other);
+            if(bond.kind!=BondKind::Single||!boxes.count(other)||(element&&element!=tip.element)||
+               !tip.label.empty()||tip.charge||tip.radical){arms.clear();break;}
+            element=tip.element;
+            double length=(tip.p-center.p).length();
+            longest=std::max(longest,length);
+            shortest=std::min(shortest,length);
+            double span=length-(clip(center.id,center.p,tip.p)-center.p).length()
+                              -(clip(other,tip.p,center.p)-tip.p).length();
+            minimum=std::min(minimum,span);
+            arms.push_back(bond.id);
+        }
+        if((arms.size()==3||arms.size()==4)&&longest-shortest<.01&&minimum>1)
+            for(int id:arms)equalSpan[id]=minimum;
+    }
     std::vector<const Bond*> orderedBonds;for(auto& b:d.bonds)orderedBonds.push_back(&b);std::stable_sort(orderedBonds.begin(),orderedBonds.end(),[](const Bond* a,const Bond* b){return (a->color!="#000000")>(b->color!="#000000");});
     for(const auto* bond:orderedBonds){const auto& b=*bond;
         Style bondStyle=d.style;
@@ -342,6 +378,10 @@ Scene makeScene(const Document& d,const Measure& measure){
         owner=b.id;strokeColor=b.depthColor.empty()?b.color:b.depthColor;double bondWidth=b.customDisplay=="Bold"?bondStyle.boldWidth:bondStyle.lineWidth; Vec origA=d.atom(b.a)->p,origB=d.atom(b.b)->p,a=clip(b.a,origA,origB),z=clip(b.b,origB,origA),v=z-a;double len=v.length();
         if(len<.2 || (a-origA).length()+(z-origB).length()>=(origB-origA).length())continue;
         Vec u=v*(1/len),n={-u.y,u.x};double gap=b.doubleGap.value_or(d.style.bondLength*d.style.bondSpacing)*b.drawingScale;
+        if(auto it=equalSpan.find(b.id);it!=equalSpan.end()&&it->second<len){
+            Vec inset=u*((len-it->second)*.5);
+            a=a+inset;z=z-inset;v=z-a;len=it->second;
+        }
         // BoldWidth is the full width, also at the broad end of a wedge.
         // Keep short, label-clipped coordination bonds from becoming squat triangles.
         double wedgeWidth=std::min(bondStyle.boldWidth,len*.35);

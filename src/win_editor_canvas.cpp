@@ -21,7 +21,7 @@
 
 namespace yd::editor {
 namespace {
-constexpr int drawingPanelBottom=693;
+constexpr int drawingPanelBottom=717;
 int topOffset=0,leftOffset=0,rightOffset=0,topLimit=0;
 std::vector<int> favorites;
 bool favoritesLoaded=false;
@@ -120,7 +120,7 @@ bool scrollTools(Vec at,int delta){
     int* offset=nullptr,limit=0;
     if(at.y<89){offset=&topOffset;limit=topLimit;}
     else if(at.x<left){offset=&leftOffset;limit=std::max(0,drawingPanelBottom-(wh-bottom));}
-    else if(at.x>=ww-right){offset=&rightOffset;limit=std::max(0,(showLayers?737:668)-(wh-bottom));}
+    else if(at.x>=ww-right){offset=&rightOffset;limit=std::max(0,(showLayers?737:490)-(wh-bottom));}
     if(!offset)return false;
     *offset=std::clamp(*offset+delta,0,limit);
     hideTooltip();repaintOnly();return true;
@@ -247,24 +247,25 @@ void paint(HDC dc,bool reuseScene){std::vector<ui::HelpRegion> regionHelp;const 
  text(g,L"그리기",16,101,11,muted,true);
  const std::vector<int> drawingTools={200,209,201,atomToolCommand,217,207,208,210,211,212,216,215,dottedBondCommand,204,214,218,213};
  for(size_t i=0;i<drawingTools.size();i++)toolButton(g,drawingTools[i],{float(12+(i%3)*54),float(122+(i/3)*54),48,48},drawingTools[i]==(tool==AtomTool?atomToolCommand:tool==Wedge||tool==Hash?204:tool==Double||tool==Triple?201:tool==DottedBond||tool==Interaction?dottedBondCommand:200+int(tool)));
- text(g,L"원소",16,449,11,muted,true);
- button(g,elementPresetCommand,L"Preset",{118,440,49,26});
+ rule(g,12,452,168,452,border);
+ text(g,L"원소",16,473,11,muted,true);
+ button(g,elementPresetCommand,L"Preset",{118,464,49,26});
  const auto& elements=presets::current();
- for(int i=0;i<int(elements.size());i++)button(g,300+elements[i],ui::wide(symbol(elements[i])),{float(12+i%3*53),float(471+i/3*30),49,26},element==elements[i]);
+ for(int i=0;i<int(elements.size());i++)button(g,300+elements[i],ui::wide(symbol(elements[i])),{float(12+i%3*53),float(495+i/3*30),49,26},element==elements[i]);
  int shown=int(tool);for(auto& h:hits)if(h.box.Contains(float(mouse.x),float(mouse.y))){
      if(h.id==atomToolCommand)shown=AtomTool;
      else if(h.id==dottedBondCommand)shown=DottedBond;
      else if(h.id==interactionToolCommand)shown=Interaction;
      else if(h.id>=200&&h.id<=218)shown=h.id-200;
  }
- text(g,shown==Ring6?std::wstring(ringTemplateName())+L" · 클릭: 배치":toolNames[size_t(shown)],12,601,10,muted);
+ text(g,shown==Ring6?std::wstring(ringTemplateName())+L" · 클릭: 배치":toolNames[size_t(shown)],12,625,10,muted);
  const auto summary=selectedStyle();
  std::wstring caption=L"선택 서식 · 선택 필요";
  if(summary.labels)caption=summary.fontMixed||summary.boldMixed||summary.sizeMixed?L"선택 서식 · 혼합":
      ui::wide(summary.value.labelFont)+((summary.value.labelFace&1)?L" 굵게":L"")+L" / "+ui::wide(number(summary.value.fontSize))+L" pt";
  else if(summary.lines)caption=summary.widthMixed?L"선 굵기 혼합":L"선 "+ui::wide(number(summary.value.lineWidth))+L" pt";
- button(g,150,caption,{12,623,156,29});
- button(g,editAllTextCommand,L"전체 수정",{12,657,156,29});
+ button(g,150,caption,{12,647,156,29});
+ button(g,editAllTextCommand,L"전체 수정",{12,681,156,29});
 
  g.Restore(leftState);clipHits(leftHits,leftClip,0,float(-leftOffset));
  if(wh-bottom<drawingPanelBottom)text(g,L"↕ 휠",float(left-46),89,10,muted);
@@ -398,7 +399,7 @@ void paint(HDC dc,bool reuseScene){std::vector<ui::HelpRegion> regionHelp;const 
  }
  if(auto* hovered=doc.atom(hoverAtom)){Vec p=screen(hovered->p);Pen pen(accent,1);const float radius=float(isBenzeneTool()?benzenePickRadius:atomPickRadius);g.DrawRectangle(&pen,float(p.x)-radius,float(p.y)-radius,radius*2,radius*2);}if(boxing){Pen p(accent,1);p.SetDashStyle(DashStyleDash);g.DrawRectangle(&p,float(std::min(down.x,mouse.x)),float(std::min(down.y,mouse.y)),float(std::abs(down.x-mouse.x)),float(std::abs(down.y-mouse.y)));}if(drawing){if(tool==Orbital){auto transform=g.Save();g.TranslateTransform(float(origin.x),float(origin.y));g.ScaleTransform(float(zoom),float(zoom));render(g,makeScene(draftOrbital(mouse),measure),false,true);g.Restore(transform);}else if(tool==Arrow||tool==Curve||tool==Fishhook||tool==Straight||tool==Resonance||tool==Interaction){Document preview=doc;preview.objects.push_back(draftArrow(mouse));auto all=makeScene(preview,measure);Scene arrow;for(auto& item:all.items)if(item.owner==-1)arrow.items.push_back(item);auto transform=g.Save();g.TranslateTransform(float(origin.x),float(origin.y));g.ScaleTransform(float(zoom),float(zoom));render(g,arrow,false,true);g.Restore(transform);}else{Pen p(accent,1.5);p.SetDashStyle(DashStyleDash);const auto begin=startAtom?screen(doc.atom(startAtom)->p):down,end=screen(endpoint(mouse));g.DrawLine(&p,float(begin.x),float(begin.y),float(end.x),float(end.y));}}g.Restore(state);
  float rx=float(ww-right);fill(g,{rx,float(top),float(right),float(wh-top-bottom)},palette.panel);const RectF rightClip(rx,89,float(right),float(std::max(0,wh-bottom-89)));
- rightOffset=std::min(rightOffset,std::max(0,(showLayers?737:668)-(wh-bottom)));
+ rightOffset=std::min(rightOffset,std::max(0,(showLayers?737:490)-(wh-bottom)));
  const auto rightHits=hits.size();auto rightState=g.Save();g.SetClip(rightClip);g.TranslateTransform(0,float(-rightOffset));
  button(g,175,L"도구",{rx+12,91,float((right-30)/2),28},!showLayers);button(g,176,L"레이어",{rx+18+(right-30)/2,91,float((right-30)/2),28},showLayers);
  if(showLayers){
@@ -413,14 +414,15 @@ void paint(HDC dc,bool reuseScene){std::vector<ui::HelpRegion> regionHelp;const 
         const auto fg=active?palette.onAccent:palette.text;
         appearance::rounded(g,box,7,active?palette.accent:hovered?palette.hover:palette.raised);
         constexpr float iconSize=26;
-        icon(g,id,{box.X+(box.Width-iconSize)*.5f,box.Y+14,iconSize,iconSize},fg);
-        ui::drawLabel(g,label,{box.X+4,box.GetBottom()-26,box.Width-8,22},
-                      14.f,fg,active,true);
+        icon(g,id,{box.X+(box.Width-iconSize)*.5f,box.Y,iconSize,iconSize},fg);
+        ui::drawLabel(g,label,{box.X-2,box.Y+28,48,15},
+                      9.5f,fg,false,true);
     };
-    constexpr float height=78,gap=6;
+    constexpr float height=44,gap=4;
     constexpr int columns=2;
-    const float width=float(right-24-gap)/columns;
-    auto grid=[&](float y,std::initializer_list<std::pair<int,const wchar_t*>> tools){int i=0;for(auto item:tools){tile(item.first,item.second,{rx+12+(i%columns)*(width+gap),y+(i/columns)*(height+gap),width,height},item.first==mechanismManagerCommand||item.first==plotManagerCommand||(item.first==182&&sidebarPage==0)||(item.first==183&&sidebarPage==1));++i;}return y+((i+columns-1)/columns)*(height+gap);};
+    constexpr float width=44;
+    const float gridX=rx+(right-2*width-gap)/2;
+    auto grid=[&](float y,std::initializer_list<std::pair<int,const wchar_t*>> tools){int i=0;for(auto item:tools){tile(item.first,item.second,{gridX+(i%columns)*(width+gap),y+(i/columns)*(height+gap),width,height},item.first==mechanismManagerCommand||item.first==plotManagerCommand||(item.first==182&&sidebarPage==0)||(item.first==183&&sidebarPage==1));++i;}return y+((i+columns-1)/columns)*(height+gap);};
     float y=grid(124,{{110,L"정리"},{112,L"보관"}});
     y=grid(y,{{182,L"메커니즘"},{183,L"그래프"}})+4;
     if(sidebarPage==1){
@@ -430,7 +432,7 @@ void paint(HDC dc,bool reuseScene){std::vector<ui::HelpRegion> regionHelp;const 
         y=grid(y,{{mechanismManagerCommand,L"관리"},{includeMechanismCommand,L"편입"},{120,L"새 작성"},{recognizeMechanismCommand,L"인식"}});
     }
 
-    y=std::max(y+6.f,476.f);
+    y=std::max(y+6.f,326.f);
     rule(g,rx+12,y,rx+float(right-12),y,border);
     text(g,L"선택 속성",rx+12,y+10,12,ink);
     if(summary.labels||summary.lines){
@@ -451,7 +453,7 @@ void paint(HDC dc,bool reuseScene){std::vector<ui::HelpRegion> regionHelp;const 
 
  }
  g.Restore(rightState);clipHits(rightHits,rightClip,0,float(-rightOffset));
- if(wh-bottom<(showLayers?737:668))text(g,L"↕ 휠",rx+float(right-44),91,10,muted);
+ if(wh-bottom<(showLayers?737:490))text(g,L"↕ 휠",rx+float(right-44),91,10,muted);
  fill(g,{0,float(wh-bottom),float(ww),float(bottom)},palette.chrome);rule(g,0,float(wh-bottom),float(ww),float(wh-bottom),border);text(g,status,14,float(wh-bottom+9),11,muted);Graphics out(dc);presentBuffer(out,*paintBuffer);ui::setRegionHelp(win,regionHelp);}
 
 } // namespace yd::editor

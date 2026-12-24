@@ -12,7 +12,7 @@
 #include <tuple>
 
 namespace yd::editor {
-int right=260;
+int right=180;
 
 HWND win;Document doc,dragBefore,dragBase;History history;std::wstring filePath,status=L"선택: Space · 결합: x · 화살표: e · 화면 이동: Ctrl+우클릭 드래그";
 std::vector<int> selection;int hoverAtom=0,hoverBond=0,element=6,startAtom=0,startBond=0,targetContainer=0;size_t targetSlot=0;bool targetAbove=false,dirty=false;

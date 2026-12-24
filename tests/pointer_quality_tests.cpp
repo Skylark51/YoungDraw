@@ -548,6 +548,37 @@ static void ringPlacementRegression(){
     check(doc.atoms.size()==3&&doc.bonds.size()==3,"triangle selection keeps existing fused bond placement");
     selectedRingTemplate=RingTemplate::Hexagon;tool=Select;doc={};selection.clear();history.clear();changed();
 }
+static void terminalDrawingRegression(){
+    Document examples;
+    const int previousElement=element;
+    for(int mode:{0,1,2}){
+        doc={};selection.clear();history.clear();zoom=3;origin={550,350};
+        int center=doc.addAtom({0,0},mode==1?5:6);
+        auto drag=[&](Tool t,int z,Vec to){
+            hoverAtom=center;hoverBond=0;tool=t;element=z;
+            mouseDown(screen({0,0}));mouse=screen(to);mouseUp(mouse);
+        };
+        if(mode==0){
+            drag(Double,8,{30,-16});drag(Double,8,{-30,16});
+            check(doc.atoms.size()==3&&std::abs(doc.atoms[1].p.y)<.001&&std::abs(doc.atoms[2].p.y)<.001,"direct CO2 is horizontal");
+        }else if(mode==1){
+            drag(Single,9,{30,0});drag(Single,9,{-20,30});drag(Single,9,{-20,-30});
+            auto image=makeScene(doc,measure);
+            std::vector<double> spans;
+            for(auto& item:image.items)if(item.type==Primitive::Line&&doc.bond(item.owner))
+                spans.push_back((item.points[0]-item.points[1]).length());
+            check(spans.size()==3&&std::abs(spans[1]-spans[0])<.001&&std::abs(spans[2]-spans[0])<.001,"direct BF3 has equal visible strokes");
+        }else{
+            drag(Single,6,{-30,0});drag(Double,8,{20,-30});
+            auto image=makeScene(doc,measure);
+            check(std::count_if(image.items.begin(),image.items.end(),[](auto& item){return item.text=="H";})==1,"direct aldehyde displays H");
+        }
+        examples.append(doc,{mode*110.,0});
+        check(history.undo(doc),"undo terminal drawing");
+    }
+    writePreview(L"DirectDrawing.png",examples);
+    element=previousElement;
+}
 static void chemicalInputRegression(HWND hwnd){
     BYTE savedKeys[256]{},keys[256]{};GetKeyboardState(savedKeys);SetKeyboardState(keys);
     cancel();doc={};selection.clear();history.clear();hits.clear();zoom=2;origin={500,380};element=6;
@@ -582,6 +613,7 @@ static void chemicalInputRegression(HWND hwnd){
     doc={};root=doc.addAtom({0,0},8);hoverAtom=root;history.clear();const auto oxygen=toNative(doc);hotkey('A');
     check(toNative(doc)==oxygen&&!history.undo(doc),"carbon replacement preserves non-carbon atoms");
 
+    terminalDrawingRegression();
     for(double scale:{.5,1.,2.,4.})for(double side:{-1.,1.}){
         zoom=scale;doc={};root=doc.addAtom({0,0});const int neighbor=doc.addAtom({-30,0});doc.addBond(neighbor,root);
         tool=Single;history.clear();selection.clear();hoverAtom=root;hoverBond=0;changed();

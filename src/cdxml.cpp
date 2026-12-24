@@ -1,3 +1,4 @@
+#include "drawing_geometry.h"
 #include "cdxml.h"
 #include "plot_data.h"
 #include "figure_tools.h"
@@ -193,7 +194,10 @@ else{size_t at=0;while(at<a.label.size()){size_t mark=a.label.find_first_of("_^"
 n.c.push_back(t);}return n;}
 X bondXml(const Bond& b,const Style& style){X x=node("b",{{"id",num(b.id)},{"B",num(b.a)},{"E",num(b.b)},{"Order",b.kind==BondKind::Aromatic?"1.5":b.kind==BondKind::PartialTriple?"2.5":b.kind==BondKind::Dative?"dative":num(order(b.kind))}});x.a["Display"]=b.kind==BondKind::Wedge?"WedgeBegin":b.kind==BondKind::Hash?"WedgedHashBegin":b.kind==BondKind::Dash?"Dash":b.kind==BondKind::Dot?"Dot":b.kind==BondKind::Bold?"Bold":b.kind==BondKind::Wavy?"Wavy":"Solid";if(!b.customOrder.empty())x.a["Order"]=b.customOrder;if(!b.customDisplay.empty())x.a["Display"]=b.customDisplay;if(b.doubleSide)x.a["DoublePosition"]=b.doubleSide>0?"Left":"Right";x.a["LineWidth"]=num(b.lineWidth.value_or(style.lineWidth)*b.drawingScale);x.a["BoldWidth"]=num(b.boldWidth.value_or(style.boldWidth)*b.drawingScale);x.a["HashSpacing"]=num(b.hashSpacing.value_or(style.hashSpacing)*b.drawingScale);if(b.doubleGap||b.drawingScale!=1){x.a["BondLength"]=num(style.bondLength);x.a["BondSpacing"]=num(100*b.doubleGap.value_or(style.bondLength*style.bondSpacing)*b.drawingScale/style.bondLength);}return x;}
 }
-static std::string serializeCdxml(const Document& d,bool editable){X root=d.sourceXml.empty()?node("CDXML",{{"CreationProgram","YoungDraw 0.5"},{"LabelFont","3"},{"LabelFace","96"},{"color","0"},{"bgcolor","1"}}):parse(d.sourceXml);putStyle(root,d.style);root.a["LabelFace"]=num(d.style.labelFace|96);int next=d.nextId+100;
+static std::string serializeCdxml(const Document& original,bool editable){
+ auto shown=geometry::withFormylHydrogens(original);
+ const Document& d=shown?*shown:original;
+ X root=d.sourceXml.empty()?node("CDXML",{{"CreationProgram","YoungDraw 0.5"},{"LabelFont","3"},{"LabelFace","96"},{"color","0"},{"bgcolor","1"}}):parse(d.sourceXml);putStyle(root,d.style);root.a["LabelFace"]=num(d.style.labelFace|96);int next=d.nextId+100;
  // Smart metadata from older saves may allocate model IDs over retained
  // reaction-scheme container IDs. Reserve the entire source namespace first.
  std::function<void(const X&)> reserveIds=[&](const X& x){if(x.tag!="font"&&x.tag!="objecttag")next=std::max(next,integer(get(x,"id"))+1);for(auto& child:x.c)reserveIds(child);};reserveIds(root);
@@ -447,7 +451,7 @@ static std::string serializeCdxml(const Document& d,bool editable){X root=d.sour
      std::set<int> fronts;for(const auto& c:crossings)fronts.insert(c.front);
      std::function<void(X&)> orderBonds=[&](X& node){if(node.tag=="b"){int id=integer(get(node,"id"));const auto* original=d.bond(id);if(original&&!original->depthColor.empty())node.a["color"]=num(color(original->depthColor));if(crossed.count(id)){node.a["CrossingBonds"]=ilist(crossed[id]);node.a["Z"]=num(ranks[id]);if(fronts.count(id)){const auto* b=d.bond(id);if(b&&!b->depthColor.empty())node.a["color"]=num(color(b->depthColor));}}}for(auto& c:node.c)orderBonds(c);};orderBonds(root.c[pageIndex]);
  }
- auto b=scene.bounds;root.c[pageIndex].a["BoundingBox"]="0 0 "+num(std::max(540.,b.x+b.w+24))+" "+num(std::max(720.,b.y+b.h+24));if(editable){auto fingerprint=hash(root);root.c.push_back(node("annotation",{{"Keyword","YoungDraw.State"},{"Checksum",fingerprint},{"Content",toNative(d)}}));}return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE CDXML SYSTEM \"http://www.cambridgesoft.com/xml/cdxml.dtd\">\n"+xml(root);
+ auto b=scene.bounds;root.c[pageIndex].a["BoundingBox"]="0 0 "+num(std::max(540.,b.x+b.w+24))+" "+num(std::max(720.,b.y+b.h+24));if(editable){auto fingerprint=hash(root);root.c.push_back(node("annotation",{{"Keyword","YoungDraw.State"},{"Checksum",fingerprint},{"Content",toNative(original)}}));}return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE CDXML SYSTEM \"http://www.cambridgesoft.com/xml/cdxml.dtd\">\n"+xml(root);
 }
 }
 

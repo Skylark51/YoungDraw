@@ -58,7 +58,7 @@ static void geometryExamples(bool exportFigures){
     for(Vec v:std::vector<Vec>{{-34,0},{-15,-33},{29,-17},{28,16},{-16,28}})r.push_back(p.addAtom(v));
     p.atom(r[0])->element=27;
     for(int i:{1,2,4}){p.atom(r[i])->element=8;p.atom(r[i])->explicitH=0;}
-    for(int i=0;i<5;++i)p.addBond(r[i],r[(i+1)%5],i==3?BondKind::Double:i==4?BondKind::Dative:BondKind::Single);
+    for(int i=0;i<5;++i)p.addBond(r[i],r[(i+1)%5],i==3?BondKind::Double:BondKind::Single);
     p.addBond(r[3],p.addAtom({72,24}));
     cleanStructure(p,{},false,true);
     check(p.bonds[3].kind==BondKind::Double,"retained carbonyl bond order");
@@ -88,6 +88,13 @@ static void geometryExamples(bool exportFigures){
             if(std::abs(degrees-(arms==2?104.5:arms==3?120:109.5))<.001)++matches;
         }
         check(matches==(arms==2?1:arms==3?3:2),"coordination angle projection");
+        if(arms==3){
+            auto rendered=makeScene(d);
+            std::vector<double> lengths;
+            for(auto& item:rendered.items)if(item.type==Primitive::Line&&d.bond(item.owner))
+                lengths.push_back((item.points[1]-item.points[0]).length());
+            check(lengths.size()==3&&std::abs(lengths[0]-lengths[1])<.001&&std::abs(lengths[1]-lengths[2])<.001,"visible BF3 lengths");
+        }
         add(d,arms==2?"Bent / 104.5°":arms==3?"Trigonal / 120°":"Projected / 109.5°");
     }
     Document linear;
@@ -111,7 +118,9 @@ static void geometryExamples(bool exportFigures){
     aldehyde.addBond(alpha,carbon);aldehyde.addBond(carbon,oxygen,BondKind::Double);
     cleanStructure(aldehyde);
     check(std::abs((aldehyde.atom(carbon)->p-aldehyde.atom(oxygen)->p).length()-24.8)<.001,"aldehyde C=O length");
-    add(aldehyde,"2-PPA / C=O");
+    auto drawing=makeScene(aldehyde);
+    check(std::count_if(drawing.items.begin(),drawing.items.end(),[](const auto& item){return item.text=="H";})==1,"one visible formyl H");
+    add(aldehyde,"2-PPA / CHO");
     Document radical;
     int a=radical.addAtom({0,0});
     radical.atom(a)->label="C";radical.atom(a)->radical=2;
@@ -156,11 +165,11 @@ static void geometryExamples(bool exportFigures){
     check(cyclic.bonds[3].kind==BondKind::Single&&detail::layoutCollisions(cyclic).empty(),"single bond peroxide geometry");
 #ifdef YD_EXAMPLE_EXPORT
     if(exportFigures){
-        for(auto name:{"GeometryExamples.ydraw","GeometryExamples.svg","GeometryExamples.cdxml"})
+        for(auto name:{"DrawingExamples.ydraw","DrawingExamples.svg","DrawingExamples.cdxml"})
             check(!std::filesystem::exists(name),"example output already exists");
-        std::ofstream("GeometryExamples.ydraw")<<toNative(gallery);
-        std::ofstream("GeometryExamples.svg")<<toSvg(makeScene(gallery));
-        std::ofstream("GeometryExamples.cdxml")<<toCdxml(gallery);
+        std::ofstream("DrawingExamples.ydraw")<<toNative(gallery);
+        std::ofstream("DrawingExamples.svg")<<toSvg(makeScene(gallery));
+        std::ofstream("DrawingExamples.cdxml")<<toCdxml(gallery);
     }
 #else
     (void)exportFigures;
