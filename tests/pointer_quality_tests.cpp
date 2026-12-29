@@ -614,6 +614,21 @@ static void chemicalInputRegression(HWND hwnd){
     check(toNative(doc)==oxygen&&!history.undo(doc),"carbon replacement preserves non-carbon atoms");
 
     terminalDrawingRegression();
+    for(auto mode:{Single,Double,Triple}){
+        doc={};selection.clear();history.clear();origin={500,320};zoom=2;element=6;
+        tool=mode;hoverAtom=hoverBond=0;root=doc.addAtom({0,0});
+        const int next=doc.addAtom({30,0});doc.addBond(root,next);
+        auto moveGuide=[&](int x,int y){SendMessageW(hwnd,WM_MOUSEMOVE,0,MAKELPARAM(500+x,320+y));};
+        moveGuide(0,32);check(!hoverAtom,"no enlarged initial target");
+        moveGuide(0,0);moveGuide(0,32);check(hoverAtom==root,"retain acquired guide");
+        moveGuide(0,39);check(!hoverAtom,"release outside guide");
+        moveGuide(0,0);moveGuide(30,0);check(!hoverAtom&&hoverBond,"existing bond has priority");
+        moveGuide(0,0);moveGuide(60,0);check(hoverAtom==next,"direct atom takes priority");
+        moveGuide(0,0);moveGuide(-25,20);
+        const Vec point=mouse,tip=clickBondEndpoint(root,point);
+        mouseDown(point);check(drawing&&startAtom==root,"extended click starts on guide");
+        mouseUp(point);check(doc.atoms.size()==3&&(doc.atoms.back().p-tip).length()<.001,"extended click commits preview");
+    }
     for(char key:{'1','2','3'}){
         doc={};selection.clear();history.clear();origin={500,320};zoom=2;element=6;
         root=doc.addAtom({0,0});

@@ -231,9 +231,20 @@ std::wstring bondAngleLabel(){
     return ui::wide(number(std::min(wheelAngle.degrees,360-wheelAngle.degrees)))+L"°";
 }
 
+int bondGuideHit(Vec at,double pickRadius){
+    const auto position=world(at);
+    const int direct=atomHit(position,pickRadius);
+    if(direct||!hoverAtom||!angleTool()||drawing||dragging||boxing||panning||inlineEdit)return direct;
+    // Extend only the last acquired guide. Existing bonds remain clickable.
+    constexpr double guideRadiusPx=38;
+    const auto* anchor=doc.atom(hoverAtom);
+    if(!anchor||doc.isLocked(hoverAtom)||(screen(anchor->p)-at).length()>guideRadiusPx)return 0;
+    return doc.bondAt(position,5/zoom)?0:hoverAtom;
+}
+
 bool scrollBondAngle(Vec at,int delta){
     if(!angleTool()||dragging||boxing||panning||inlineEdit||!canvas(at))return false;
-    int id=drawing?startAtom:atomHit(world(at),atomPickRadius);
+    int id=drawing?startAtom:bondGuideHit(at,atomPickRadius);
     if(!drawing&&!id)return false;
     if(id&&(!doc.atom(id)||doc.isLocked(id)))return false;
     if(!drawing){hoverAtom=id;hoverBond=0;mouse=at;}
@@ -554,7 +565,7 @@ void mouseDown(Vec p){alignment={};hideTooltip();for(auto& h:hits)if((h.id==150|
         return;
     }
     for(auto i=sc.items.rbegin();i!=sc.items.rend();++i)if(i->textRole==13&&!doc.isLocked(i->owner)&&!groupedObject(i->owner)){Vec at=i->points[0];double width=measure(i->text,i->fontSize,i->font,i->face);if(w.x>=at.x-2&&w.x<=at.x+width+2&&w.y>=at.y-2&&w.y<=at.y+i->fontSize+2){annotationDrag=i->owner;annotationStart=at;dragBefore=dragBase=doc;selection={i->owner};curveHandle=-1;dragging=true;moved=copyDrag=false;SetCapture(win);status=L"전하·라디칼 표시 위치 이동 · Esc: 취소 · Ctrl+Z: 되돌리기";redraw();return;}}}
- curveHandle=-1;Vec w=world(p);int aid=atomHit(w,isBenzeneTool()?benzenePickRadius:atomPickRadius),bid=doc.bondAt(w,5/zoom),oid=aid||bid?0:objectAt(w);if(hoverAtom!=aid)resetElementCycle();hoverAtom=aid;hoverBond=aid?0:bid;
+ curveHandle=-1;Vec w=world(p);int aid=bondGuideHit(p,isBenzeneTool()?benzenePickRadius:atomPickRadius),bid=doc.bondAt(w,5/zoom),oid=aid||bid?0:objectAt(w);if(hoverAtom!=aid)resetElementCycle();hoverAtom=aid;hoverBond=aid?0:bid;
  if((GetKeyState(VK_CONTROL)&0x8000)&&!aid&&!bid&&!oid){panning=true;panOrigin=origin;SetCapture(win);return;}
  if(tool==Select){
     if(auto target=textAt(w);target&&(target->role==3||target->role==9||

@@ -4,6 +4,7 @@
 
 namespace yd::editor {
 
+int bondGuideHit(Vec at,double pickRadius);
 bool scrollBondAngle(Vec at,int delta);
 void resetBondAngle();
 std::wstring bondAngleLabel();
