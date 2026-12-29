@@ -621,7 +621,9 @@ static void chemicalInputRegression(HWND hwnd){
         auto moveGuide=[&](int x,int y){SendMessageW(hwnd,WM_MOUSEMOVE,0,MAKELPARAM(500+x,320+y));};
         moveGuide(0,32);check(!hoverAtom,"no enlarged initial target");
         moveGuide(0,0);moveGuide(0,32);check(hoverAtom==root,"retain acquired guide");
-        moveGuide(0,39);check(!hoverAtom,"release outside guide");
+        const int reach=int(std::ceil((screen(clickBondEndpoint(root,mouse))-origin).length()));
+        moveGuide(0,reach);check(hoverAtom==root,"retain guide at tip");
+        moveGuide(0,reach+6);check(!hoverAtom,"release outside guide");
         moveGuide(0,0);moveGuide(30,0);check(!hoverAtom&&hoverBond,"existing bond has priority");
         moveGuide(0,0);moveGuide(60,0);check(hoverAtom==next,"direct atom takes priority");
         moveGuide(0,0);moveGuide(-25,20);

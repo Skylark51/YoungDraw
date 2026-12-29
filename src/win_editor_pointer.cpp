@@ -236,9 +236,11 @@ int bondGuideHit(Vec at,double pickRadius){
     const int direct=atomHit(position,pickRadius);
     if(direct||!hoverAtom||!angleTool()||drawing||dragging||boxing||panning||inlineEdit)return direct;
     // Extend only the last acquired guide. Existing bonds remain clickable.
-    constexpr double guideRadiusPx=38;
+
     const auto* anchor=doc.atom(hoverAtom);
-    if(!anchor||doc.isLocked(hoverAtom)||(screen(anchor->p)-at).length()>guideRadiusPx)return 0;
+    if(!anchor||doc.isLocked(hoverAtom))return 0;
+    const double guideRadiusPx=std::max(38.0,defaultBondLength(doc,hoverAtom,kind(),element)*zoom+4.0);
+    if((screen(anchor->p)-at).length()>guideRadiusPx)return 0;
     return doc.bondAt(position,5/zoom)?0:hoverAtom;
 }
 
