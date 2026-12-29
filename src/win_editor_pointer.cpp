@@ -208,6 +208,13 @@ struct WheelAngle {
 };
 WheelAngle wheelAngle;
 
+constexpr int bondStepDegrees=10;
+Vec directedBond(Vec center,Vec pointer,int id){
+    constexpr double step=bondStepDegrees*pi/180;
+    const Vec delta=pointer-center;
+    const double angle=std::round(std::atan2(delta.y,delta.x)/step)*step;
+    return center+Vec{std::cos(angle),std::sin(angle)}*defaultBondLength(doc,id,kind(),element);
+}
 bool angleTool(){return tool==Single||tool==Double||tool==Triple;}
 bool angleActive(int id){
     return wheelAngle.chosen&&wheelAngle.atom==id&&wheelAngle.mode==tool&&angleTool();
@@ -252,7 +259,7 @@ bool scrollBondAngle(Vec at,int delta){
     }
     if(!occupied.empty())base=occupied.front();
     std::vector<double> stops;
-    for(int i=0;i<360;i+=15)stops.push_back(i);
+    for(int i=0;i<360;i+=bondStepDegrees)stops.push_back(i);
     for(double a:{104.5,109.5}){stops.push_back(a);stops.push_back(360-a);}
     std::sort(stops.begin(),stops.end());
     stops.erase(std::remove_if(stops.begin(),stops.end(),[&](double degrees){
@@ -288,10 +295,23 @@ Vec clickBondEndpoint(int id,Vec pointer){
     if(angleActive(id))return wheelEndpoint(id);
     const auto at=doc.atom(id)->p;
     // A small dead zone preserves automatic placement for exact-center clicks.
-    const auto desired=(pointer-screen(at)).length()>2?world(pointer):at;
+    const bool directed=(pointer-screen(at)).length()>2;
+    if(directed&&angleTool())return directedBond(at,world(pointer),id);
+    const auto desired=directed?world(pointer):at;
     return bondEndpoint(doc,id,desired,kind(),element);
 }
-Vec endpoint(Vec p){if(angleActive(startAtom))return wheelEndpoint(startAtom);Vec a=startAtom?doc.atom(startAtom)->p:world(down);int target=atomHit(world(p),8);if(target&&target!=startAtom)return doc.atom(target)->p;if((p-down).length()<5)return startAtom?clickBondEndpoint(startAtom,down):a+Vec{std::cos(-pi/6),std::sin(-pi/6)}*defaultBondLength(doc,0,kind(),element);if(startAtom&&!(GetKeyState(VK_MENU)&0x8000))return bondEndpoint(doc,startAtom,world(p),kind(),element);return snapped(a,world(p),defaultBondLength(doc,startAtom,kind(),element),(GetKeyState(VK_MENU)&0x8000)!=0);}
+Vec endpoint(Vec p){
+    if(angleActive(startAtom))return wheelEndpoint(startAtom);
+    Vec a=startAtom?doc.atom(startAtom)->p:world(down);
+    int target=atomHit(world(p),8);
+    if(target&&target!=startAtom)return doc.atom(target)->p;
+    if((p-down).length()<5)return startAtom?clickBondEndpoint(startAtom,down):
+        a+Vec{std::cos(-pi/6),std::sin(-pi/6)}*defaultBondLength(doc,0,kind(),element);
+    if(GetKeyState(VK_MENU)&0x8000)return world(p);
+    if(angleTool())return directedBond(a,world(p),startAtom);
+    if(startAtom)return bondEndpoint(doc,startAtom,world(p),kind(),element);
+    return snapped(a,world(p),defaultBondLength(doc,0,kind(),element));
+}
 int objectAt(Vec p){auto sc=scene();for(auto it=doc.objects.rbegin();it!=doc.objects.rend();++it){if(doc.isLocked(it->id))continue;auto box=sc.objectBounds.find(it->id);if(box==sc.objectBounds.end())continue;auto b=box->second;double t=5/zoom;if(p.x<b.x-t||p.x>b.x+b.w+t||p.y<b.y-t||p.y>b.y+b.h+t)continue;if(hitObject(sc,it->id,p,t))return it->id;}
  for(auto& r:doc.reactions){if(doc.isLocked(r.id))continue;auto b=sc.objectBounds[r.id];if(p.x>=b.x-5&&p.x<=b.x+b.w+5&&p.y>=b.y-5&&p.y<=b.y+b.h+5)return r.id;}for(auto& plot:doc.plots){if(doc.isLocked(plot.id))continue;auto b=sc.objectBounds[plot.id];if(p.x>=b.x-5&&p.x<=b.x+b.w+5&&p.y>=b.y-5&&p.y<=b.y+b.h+5)return plot.id;}return 0;}
 int drawingItemAt(Vec p){

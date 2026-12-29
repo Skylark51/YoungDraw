@@ -620,6 +620,12 @@ static void chemicalInputRegression(HWND hwnd){
         doc.addBond(root,doc.addAtom({30,0}));
         hoverAtom=root;hoverBond=0;mouse=screen({0,0});
         SendMessageW(hwnd,WM_CHAR,key,0);
+        for(int i=0;i<36;++i){
+            const double a=i*std::acos(-1.)/18;
+            const Vec cursor{std::cos(a+.04),std::sin(a+.04)};
+            const auto tip=clickBondEndpoint(root,mouse+cursor*9);
+            check((tip-Vec{std::cos(a),std::sin(a)}*tip.length()).length()<.001,"ten-degree hover snap");
+        }
         auto before=toNative(doc);
         auto wheel=[&](int delta,int flags=0){
             POINT pt{LONG(mouse.x),LONG(mouse.y)};ClientToScreen(hwnd,&pt);
@@ -633,7 +639,7 @@ static void chemicalInputRegression(HWND hwnd){
         auto first=preview();
         wheel(120);check((preview()-first).length()>1,"wheel advances");
         wheel(-120);check((preview()-first).length()<.001,"reverse wheel restores angle");
-        for(int i=0;i<28&&bondAngleLabel()!=L"109.5°";++i)wheel(120);
+        for(int i=0;i<40&&bondAngleLabel()!=L"109.5°";++i)wheel(120);
         check(bondAngleLabel()==L"109.5°","tetrahedral preset");
         auto chosen=preview();
         if(!drawing)mouseDown(mouse);
