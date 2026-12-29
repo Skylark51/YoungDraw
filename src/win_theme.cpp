@@ -22,7 +22,7 @@ using namespace Gdiplus;
 namespace {
 Color c(unsigned rgb,BYTE a=255){return Color(a,BYTE(rgb>>16),BYTE(rgb>>8),BYTE(rgb));}
 const Palette themes[]={
- {c(0x101a2b),c(0x162237),c(0x1e2d45),c(0x2a3e58),c(0x30415a),c(0xe9eff8),c(0x98abc3),c(0xdcc28b),c(0x172238),c(0xf9fafc),c(0x202c3e),L"아틀리에",L"네이비·골드 도구 영역 · 밝은 캔버스",false,0},
+ {c(0x101a2b),c(0x162237),c(0x1e2d45),c(0x2a3e58),c(0x30415a),c(0xe9eff8),c(0x98abc3),c(0xdcc28b),c(0x172238),c(0xffffff),c(0x202c3e),L"아틀리에",L"네이비·골드 도구 영역 · 밝은 캔버스",false,0},
  {c(0x0d1420),c(0x121d2c),c(0x1a293c),c(0x253c50),c(0x2b4053),c(0xe0edf3),c(0x8ca7b9),c(0x74d9d0),c(0x102029),c(0x142131),c(0xe1edf5),L"미드나이트",L"블루·민트 도구 영역 · 어두운 캔버스",true,0},
  {c(0xe9e2d6),c(0xf3ede2),c(0xfffbf4),c(0xe0d4c1),c(0xd0c5b3),c(0x3c3b38),c(0x7c7467),c(0x846640),c(0xfffbf4),c(0xfffcf3),c(0x39352c),L"아카이브",L"아이보리 도구 영역 · 밝은 노트 배경",false,0},
  {c(0x34301d),c(0x433d25),c(0x514b2c),c(0x665d35),c(0x756841),c(0xf4edca),c(0xbdb183),c(0xe7ce70),c(0x302b18),c(0xe9dfb4),c(0x322c18),L"백룸",L"노란 방 사진 · 밝은 캔버스",false,201},
@@ -30,7 +30,34 @@ const Palette themes[]={
  {c(0x110f17),c(0x1c1620),c(0x2b202b),c(0x412a38),c(0x51323e),c(0xeee5e6),c(0xb799a5),c(0xe79a9f),c(0x29151e),c(0x171d24),c(0xe9e7dd),L"공포",L"실험실 사진 · 어두운 캔버스",true,203},
  {c(0xe5ebf1),c(0xedf1f5),c(0xfbfcfe),c(0xced9e3),c(0xc7d1dc),c(0x34404b),c(0x667687),c(0x4c6278),c(0xffffff),c(0xedf1f5),c(0x283a4a),L"교수님이 보고있어",L"반투명 사진 · 2.4초마다 번쩍이는 눈빛",false,205}
 };
-Settings current;
+Settings current{0,0,1};
+std::vector<Settings> presets;
+void rememberPreset(const Settings& value){
+ if(value.theme!=7)return;
+ for(auto& item:presets){
+  if(item.customName==value.customName){item=value;return;}
+ }
+ presets.push_back(value);
+}
+std::wstring encodePreset(const Settings& item){
+ std::wostringstream out;
+ out<<std::quoted(item.customName)<<L' '<<std::quoted(item.backgroundImage)
+    <<L' '<<item.pattern<<L' '<<item.intensity<<L' '<<item.patternSpacing
+    <<L' '<<item.patternOpacity<<L' '<<item.imageOpacity;
+ for(auto color:item.colors)out<<L' '<<color;
+ return out.str();
+}
+void readPreset(const std::wstring& data){
+ std::wistringstream in(data);
+ Settings item;item.theme=7;
+ if(!(in>>std::quoted(item.customName)>>std::quoted(item.backgroundImage)
+      >>item.pattern>>item.intensity>>item.patternSpacing>>item.patternOpacity>>item.imageOpacity))return;
+ if(item.customName.empty()||item.customName.size()>40||unsigned(item.pattern)>5||
+    unsigned(item.intensity)>2||item.patternSpacing<8||item.patternSpacing>100||
+    unsigned(item.patternOpacity)>100||unsigned(item.imageOpacity)>100)return;
+ for(auto& color:item.colors)if(!(in>>color)||color>0xffffff)return;
+ rememberPreset(item);
+}
 std::unique_ptr<Bitmap> customImage;
 std::wstring customImagePath;
 unsigned customRevision=0;
@@ -117,6 +144,10 @@ void save(){
  HKEY key;if(RegCreateKeyExW(HKEY_CURRENT_USER,L"Software\\YoungDraw\\Appearance",0,nullptr,0,KEY_SET_VALUE,nullptr,&key,nullptr)!=ERROR_SUCCESS)return;
  auto number=[&](const wchar_t* name,int value){DWORD n=DWORD(value);RegSetValueExW(key,name,0,REG_DWORD,reinterpret_cast<BYTE*>(&n),4);};
  auto text=[&](const wchar_t* name,const std::wstring& value){RegSetValueExW(key,name,0,REG_SZ,reinterpret_cast<const BYTE*>(value.c_str()),DWORD((value.size()+1)*sizeof(wchar_t)));};
+ rememberPreset(current);
+ for(size_t i=0;i<presets.size();++i)
+  text((L"Preset"+std::to_wstring(i)).c_str(),encodePreset(presets[i]));
+ number(L"PresetCount",int(presets.size()));
  number(L"Theme",current.theme);number(L"Pattern",current.pattern);number(L"Intensity",current.intensity);
  number(L"CustomSpacing",current.patternSpacing);number(L"CustomPatternOpacity",current.patternOpacity);number(L"CustomImageOpacity",current.imageOpacity);
  RegSetValueExW(key,L"CustomColors",0,REG_BINARY,reinterpret_cast<const BYTE*>(current.colors.data()),DWORD(sizeof(current.colors)));
@@ -132,16 +163,17 @@ struct Picker {
  std::function<void()> refresh;
 };
 struct Target {RectF box;int id;};
-constexpr float pickerWidth=916.f,pickerHeight=700.f;
-std::array<Target,21> targets(){
- std::array<Target,21> result{};
- for(int i=0;i<8;i++)result[size_t(i)]={{24.f+float(i%4)*220.f,108.f+float(i/4)*160.f,208.f,148.f},100+i};
- for(int i=0;i<6;i++)result[size_t(8+i)]={{24.f+float(i)*146.f,466.f,134.f,40.f},200+i};
- for(int i=0;i<3;i++)result[size_t(14+i)]={{24.f+float(i)*194.f,567.f,182.f,40.f},300+i};
- result[17]={{24.f,644.f,220.f,42.f},400};
- result[18]={{256.f,644.f,174.f,42.f},401};
- result[19]={{648.f,644.f,240.f,42.f},IDOK};
- result[20]={{526.f,644.f,110.f,42.f},IDCANCEL};
+constexpr float pickerWidth=624.f,pickerHeight=416.f;
+std::array<Target,22> targets(){
+ std::array<Target,22> result{};
+ for(int i=0;i<8;i++)result[i]={{24.f+i*73.f,54.f,65.f,65.f},100+i};
+ for(int i=0;i<6;i++)result[8+i]={{24.f+i*97.f,164.f,89.f,36.f},200+i};
+ for(int i=0;i<3;i++)result[14+i]={{24.f+i*97.f,244.f,89.f,36.f},300+i};
+ result[17]={{24.f,356.f,138.f,38.f},400};
+ result[18]={{170.f,356.f,138.f,38.f},401};
+ result[19]={{462.f,356.f,138.f,38.f},IDOK};
+ result[20]={{316.f,356.f,138.f,38.f},IDCANCEL};
+ result[21]={{316.f,244.f,284.f,36.f},402};
  return result;
 }
 void roundPath(GraphicsPath& path,RectF r,float radius){
@@ -164,17 +196,11 @@ void pickerCard(Graphics& g,const Picker& state,int theme,RectF box){
  // can protrude through the antialiased card border.
  GraphicsPath boundary;roundPath(boundary,box,12);
  auto saved=g.Save();g.SetClip(&boundary,CombineModeIntersect);
- RectF picture{box.X+1.5f,box.Y+1.5f,box.Width-3.f,87.f};
+ RectF picture{box.X+2,box.Y+2,box.Width-4,44.f};
  scene(g,picture,theme,2,true);
- if(theme<3)pattern(g,picture,theme==0?1:theme==1?5:3,
-     c(theme==1?0x91bbd4:0x62768b,80),16);
- // A separate solid text area makes the caption baseline identical for all cards.
- SolidBrush caption(look.panel);g.FillRectangle(&caption,
-     box.X+1.f,box.Y+88.f,box.Width-2.f,box.Height-89.f);
  g.Restore(saved);
- label(g,look.name,{box.X+10.f,box.Y+94.f,box.Width-20.f,27.f},18,look.text,true,true);
- label(g,theme==7?L"사용자 테마":theme>=3?L"사진 배경":L"기본 배경",
-     {box.X+10.f,box.Y+123.f,box.Width-20.f,19.f},13,look.muted,false,true);
+ label(g,theme==7?L"내 테마":theme==6?L"교수님":look.name,
+       {box.X,box.Y+45,box.Width,19},12,look.text,true,true);
  // One crisp outline after painting the contents avoids doubled 1px borders.
  outline(g,{box.X+1.f,box.Y+1.f,box.Width-2.f,box.Height-2.f},11,
      selected?pal.accent:hot?pal.hover:pal.edge,selected?2.4f:1.15f);
@@ -211,16 +237,19 @@ void drawPicker(Graphics& g,const Picker& state){
  g.SetInterpolationMode(InterpolationModeHighQualityBicubic);
  g.SetPixelOffsetMode(PixelOffsetModeHighQuality);
  g.SetCompositingQuality(CompositingQualityHighQuality);
- label(g,L"테마 선택",{24,20,870,35},23,pal.text,true);
- label(g,L"",{24,62,870,25},14,pal.muted);
+ label(g,L"테마 선택",{24,12,130,32},19,pal.text,true);
+ label(g,pal.name,{164,12,436,32},15,pal.muted);
  const auto items=targets();
  for(int i=0;i<8;i++)pickerCard(g,state,i,items[size_t(i)].box);
- label(g,L"배경 무늬",{24,424,870,28},15,pal.text,true);
+ label(g,L"배경 무늬",{24,132,576,26},15,pal.text,true);
  for(int i=0;i<6;i++)pickerButton(g,state,200+i,items[size_t(8+i)].box,
      patternNames[i],current.pattern==i);
- label(g,L"사진 배경 강도",{24,526,870,28},15,pal.text,true);
+ label(g,L"사진 배경 강도",{24,212,280,26},15,pal.text,true);
  for(int i=0;i<3;i++)pickerButton(g,state,300+i,items[size_t(14+i)].box,
      intensityNames[i],current.theme==7?current.imageOpacity==25+25*i:current.intensity==i);
+ label(g,L"내 프리셋",{316,212,284,26},15,pal.text,true);
+ pickerButton(g,state,402,items[21].box,(current.customName.substr(0,14)+L"  …").c_str());
+ label(g,L"내 테마 편집에서 이름을 바꾸면 새 프리셋으로 저장됩니다.",{24,298,576,30},14,pal.muted);
  pickerButton(g,state,400,items[17].box,L"내 테마 편집");
  pickerButton(g,state,401,items[18].box,L"배경 사진…");
  pickerButton(g,state,IDCANCEL,items[20].box,L"취소");
@@ -267,10 +296,21 @@ void customize(Picker& state){
  };
  if(!ui::form(state.window,L"내 테마",fields,preview,
      {{L"작업 영역",{0,1,2,12,13,14,15}},{L"도구 영역",{3,4,5,6,7,8,9,10,11}}}))current=before;
+ else {rememberPreset(before);rememberPreset(current);}
+ titlebar(state.window);
  resetCache();if(state.refresh)state.refresh();InvalidateRect(state.window,nullptr,FALSE);
 }
 void choose(Picker& state,int id){
- if(id>=100&&id<108)current.theme=id-100;
+ if(id==402){
+  rememberPreset(current);
+  if(presets.empty()){customize(state);return;}
+  std::vector<ui::SearchItem> entries;
+  for(const auto& preset:presets)entries.push_back({preset.customName,L""});
+  auto choice=ui::search(state.window,L"내 프리셋",entries,L"선택");
+  if(!choice)return;
+  current=presets.at(*choice);
+ }
+ else if(id>=100&&id<108){rememberPreset(current);current.theme=id-100;}
  else if(id==400){customize(state);return;}
  else if(id==401){
   wchar_t path[32768]{};OPENFILENAMEW file{sizeof(file)};file.hwndOwner=state.window;file.lpstrFile=path;file.nMaxFile=DWORD(std::size(path));
@@ -305,7 +345,7 @@ LRESULT CALLBACK pickerProc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
  case WM_COMMAND:{
      int id=LOWORD(wp);
      if((id>=100&&id<108)||(id>=200&&id<206)||
-        (id>=300&&id<303)||id==400||id==401||id==IDOK||id==IDCANCEL){
+        (id>=300&&id<303)||id==400||id==401||id==402||id==IDOK||id==IDCANCEL){
          state->focus=id;choose(*state,id);
      }
      return 0;
@@ -333,6 +373,7 @@ LRESULT CALLBACK pickerProc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
          }else if(id>=300&&id<303){
              text=std::wstring(intensityNames[id-300])+L": 사진 배경의 선명도를 미리 봅니다. 기본 배경과 무늬의 강도는 바뀌지 않습니다.";
          }else if(id==400)text=L"내 테마의 색상·사진·무늬 간격과 진하기를 편집합니다.";
+         else if(id==402)text=L"저장한 프리셋을 선택합니다.";
          else if(id==401)text=L"내 테마의 배경 사진을 고릅니다.";
          else if(id==IDOK)text=L"미리 본 테마·배경 무늬·사진 강도를 저장하고 닫습니다.";
          else text=L"이 창을 열기 전의 테마·배경 무늬·사진 강도로 돌아갑니다. Esc로도 취소할 수 있습니다.";
@@ -386,8 +427,8 @@ LRESULT CALLBACK pickerProc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
              int index=id-100,step=0;
              if(wp==VK_LEFT)step=-1;
              if(wp==VK_RIGHT)step=1;
-             if(wp==VK_UP)step=-4;
-             if(wp==VK_DOWN)step=4;
+             if(wp==VK_UP)step=-1;
+             if(wp==VK_DOWN)step=1;
              state->focus=100+std::clamp(index+step,0,7);
          }else if(id>=200&&id<206){
              state->focus=200+std::clamp(id-200+
@@ -411,15 +452,17 @@ LRESULT CALLBACK pickerProc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
 }
 const Palette& palette(){return palette(current.theme);}const Palette& palette(int index){return index==7?customPalette():themes[std::clamp(index,0,6)];}Settings settings(){return current;}
 void load(){
- current=Settings{};HKEY key;if(RegOpenKeyExW(HKEY_CURRENT_USER,L"Software\\YoungDraw\\Appearance",0,KEY_QUERY_VALUE,&key)!=ERROR_SUCCESS){resetCache();return;}
+ presets.clear();current=Settings{0,0,1};HKEY key;if(RegOpenKeyExW(HKEY_CURRENT_USER,L"Software\\YoungDraw\\Appearance",0,KEY_QUERY_VALUE,&key)!=ERROR_SUCCESS){resetCache();return;}
  auto read=[&](const wchar_t* name,int fallback,int low,int high){DWORD value=0,size=4,type=0;if(RegQueryValueExW(key,name,nullptr,&type,reinterpret_cast<BYTE*>(&value),&size)==ERROR_SUCCESS&&type==REG_DWORD&&size==4&&value>=DWORD(low)&&value<=DWORD(high))return int(value);return fallback;};
  auto text=[&](const wchar_t* name,std::wstring fallback){DWORD type=0,size=0;if(RegQueryValueExW(key,name,nullptr,&type,nullptr,&size)!=ERROR_SUCCESS||type!=REG_SZ||size<2||size>65536)return fallback;std::vector<wchar_t> value(size/2+1,0);if(RegQueryValueExW(key,name,nullptr,&type,reinterpret_cast<BYTE*>(value.data()),&size)!=ERROR_SUCCESS)return fallback;return std::wstring(value.data());};
- current.theme=read(L"Theme",2,0,7);current.pattern=read(L"Pattern",1,0,5);current.intensity=read(L"Intensity",1,0,2);
+ const int count=read(L"PresetCount",0,0,4096);
+ for(int i=0;i<count;++i)readPreset(text((L"Preset"+std::to_wstring(i)).c_str(),L""));
+ current.theme=read(L"Theme",0,0,7);current.pattern=read(L"Pattern",0,0,5);current.intensity=read(L"Intensity",1,0,2);
  current.patternSpacing=read(L"CustomSpacing",28,8,100);current.patternOpacity=read(L"CustomPatternOpacity",11,0,100);current.imageOpacity=read(L"CustomImageOpacity",45,0,100);
  DWORD type=0,size=DWORD(sizeof(current.colors));auto colors=current.colors;
  if(RegQueryValueExW(key,L"CustomColors",nullptr,&type,reinterpret_cast<BYTE*>(colors.data()),&size)==ERROR_SUCCESS&&type==REG_BINARY&&size==sizeof(colors)&&std::all_of(colors.begin(),colors.end(),[](unsigned v){return v<=0xffffff;}))current.colors=colors;
  current.customName=text(L"CustomName",L"내 테마");if(current.customName.empty()||current.customName.size()>40)current.customName=L"내 테마";
- current.backgroundImage=text(L"CustomImage",L"");RegCloseKey(key);resetCache();
+ current.backgroundImage=text(L"CustomImage",L"");rememberPreset(current);RegCloseKey(key);resetCache();
 }
 void shutdown(){customImage.reset();customImagePath.clear();cached.reset();for(auto& i:images)i.reset();for(auto& s:streams)if(s){s->Release();s=nullptr;}}
 void rounded(Graphics& g,RectF r,float radius,Color color){if(r.Width<=0||r.Height<=0)return;float d=std::min({radius*2,r.Width,r.Height});GraphicsPath p;p.AddArc(r.X,r.Y,d,d,180,90);p.AddArc(r.GetRight()-d,r.Y,d,d,270,90);p.AddArc(r.GetRight()-d,r.GetBottom()-d,d,d,0,90);p.AddArc(r.X,r.GetBottom()-d,d,d,90,90);p.CloseFigure();SolidBrush b(color);g.FillPath(&b,&p);}
@@ -667,5 +710,5 @@ HRESULT showFileDialog(HWND owner,IFileDialog& dialog){
     NativeDialogTheme theme;
     return dialog.Show(owner);
 }
-void picker(HWND parent,const std::function<void()>& refresh){Picker p;p.parent=parent;p.before=current;p.refresh=refresh;WNDCLASSW wc{};wc.lpfnWndProc=pickerProc;wc.hInstance=GetModuleHandleW(nullptr);wc.hCursor=LoadCursorW(nullptr,IDC_ARROW);wc.lpszClassName=L"YoungDrawAppearance";RegisterClassW(&wc);RECT r{0,0,916,700};AdjustWindowRectEx(&r,WS_CAPTION|WS_SYSMENU,FALSE,0);RECT parentRect{};GetWindowRect(parent,&parentRect);int width=r.right-r.left,height=r.bottom-r.top;HMONITOR monitor=MonitorFromWindow(parent,MONITOR_DEFAULTTONEAREST);MONITORINFO info{sizeof(info)};GetMonitorInfoW(monitor,&info);int x=std::clamp(int(parentRect.left+(parentRect.right-parentRect.left-width)/2),int(info.rcWork.left),std::max(int(info.rcWork.left),int(info.rcWork.right)-width));int y=std::clamp(int(parentRect.top+(parentRect.bottom-parentRect.top-height)/2),int(info.rcWork.top),std::max(int(info.rcWork.top),int(info.rcWork.bottom)-height));HWND hwnd=CreateWindowExW(0,wc.lpszClassName,L"YoungDraw · 배경과 테마",WS_CAPTION|WS_SYSMENU|WS_CLIPCHILDREN,x,y,width,height,parent,nullptr,wc.hInstance,&p);if(!hwnd)return;titlebar(hwnd);EnableWindow(parent,FALSE);ShowWindow(hwnd,SW_SHOW);SetFocus(hwnd);MSG msg{};bool quit=false;while(!p.done){BOOL result=GetMessageW(&msg,nullptr,0,0);if(result<=0){quit=result==0;break;}TranslateMessage(&msg);DispatchMessageW(&msg);}if(p.accepted)save();else current=p.before;resetCache();EnableWindow(parent,TRUE);DestroyWindow(hwnd);SetActiveWindow(parent);refresh();if(quit)PostQuitMessage(int(msg.wParam));}
+void picker(HWND parent,const std::function<void()>& refresh){auto previousPresets=presets;Picker p;p.parent=parent;p.before=current;p.refresh=refresh;WNDCLASSW wc{};wc.lpfnWndProc=pickerProc;wc.hInstance=GetModuleHandleW(nullptr);wc.hCursor=LoadCursorW(nullptr,IDC_ARROW);wc.lpszClassName=L"YoungDrawAppearance";RegisterClassW(&wc);RECT r{0,0,624,416};AdjustWindowRectEx(&r,WS_CAPTION|WS_SYSMENU,FALSE,0);RECT parentRect{};GetWindowRect(parent,&parentRect);int width=r.right-r.left,height=r.bottom-r.top;HMONITOR monitor=MonitorFromWindow(parent,MONITOR_DEFAULTTONEAREST);MONITORINFO info{sizeof(info)};GetMonitorInfoW(monitor,&info);int x=std::clamp(int(parentRect.left+(parentRect.right-parentRect.left-width)/2),int(info.rcWork.left),std::max(int(info.rcWork.left),int(info.rcWork.right)-width));int y=std::clamp(int(parentRect.top+(parentRect.bottom-parentRect.top-height)/2),int(info.rcWork.top),std::max(int(info.rcWork.top),int(info.rcWork.bottom)-height));HWND hwnd=CreateWindowExW(0,wc.lpszClassName,L"YoungDraw · 배경과 테마",WS_CAPTION|WS_SYSMENU|WS_CLIPCHILDREN,x,y,width,height,parent,nullptr,wc.hInstance,&p);if(!hwnd)return;titlebar(hwnd);EnableWindow(parent,FALSE);ShowWindow(hwnd,SW_SHOW);SetFocus(hwnd);MSG msg{};bool quit=false;while(!p.done){BOOL result=GetMessageW(&msg,nullptr,0,0);if(result<=0){quit=result==0;break;}TranslateMessage(&msg);DispatchMessageW(&msg);}if(p.accepted)save();else {current=p.before;presets=std::move(previousPresets);}resetCache();EnableWindow(parent,TRUE);DestroyWindow(hwnd);SetActiveWindow(parent);refresh();if(quit)PostQuitMessage(int(msg.wParam));}
 }

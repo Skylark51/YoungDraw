@@ -17,6 +17,7 @@ using namespace yd;
 using namespace yd::editor;
 namespace {
 void check(bool result,const char* text){if(!result)throw std::runtime_error(text);}
+const wchar_t* presetName=L"My workspace";
 int themeClose=IDCANCEL,phase=0;
 bool formSeen=false,customPreview=false;
 bool toolMenuSeen=false;
@@ -32,6 +33,19 @@ HWND owned(const wchar_t* type,HWND owner){
  }
  return nullptr;
 }
+void CALLBACK selectFirstPreset(HWND picker,UINT,UINT_PTR timer,DWORD){
+ auto list=owned(L"YoungDrawSearch",picker);if(!list)return;
+ KillTimer(picker,timer);
+ SetDlgItemTextW(list,10,L"My workspace");
+ PostMessageW(list,WM_COMMAND,IDOK,0);
+}
+void CALLBACK recallPreset(HWND owner,UINT,UINT_PTR timer,DWORD){
+ auto picker=owned(L"YoungDrawAppearance",owner);if(!picker)return;
+ KillTimer(owner,timer);
+ SetTimer(picker,996,50,selectFirstPreset);
+ SendMessageW(picker,WM_COMMAND,402,0);
+ SendMessageW(picker,WM_COMMAND,IDOK,0);
+}
 void CALLBACK themeDriver(HWND owner,UINT,UINT_PTR timer,DWORD){try{
  auto picker=owned(L"YoungDrawAppearance",owner);if(!picker)return;
  if(phase==0){
@@ -42,7 +56,7 @@ void CALLBACK themeDriver(HWND owner,UINT,UINT_PTR timer,DWORD){try{
  }else if(phase==1){
   auto form=owned(L"YoungDrawForm",picker);if(!form)return;
   KillTimer(owner,timer);phase=2;formSeen=true;
-  SetDlgItemTextW(form,100,L"My workspace");
+  SetDlgItemTextW(form,100,presetName);
   SetDlgItemTextW(form,101,L"#123456");
   SetDlgItemTextW(form,102,L"#eef4ff");
   SetDlgItemTextW(form,112,L"34");
@@ -77,6 +91,9 @@ int main(){std::cerr<<std::unitbuf;std::cout<<std::unitbuf;
   WNDCLASSW wc{};wc.lpfnWndProc=proc;wc.hInstance=GetModuleHandleW(nullptr);wc.lpszClassName=L"YoungDrawPolishTest";RegisterClassW(&wc);
   auto hwnd=CreateWindowW(wc.lpszClassName,L"Editor",WS_OVERLAPPEDWINDOW,0,0,1040,760,nullptr,nullptr,wc.hInstance,nullptr);
   check(hwnd!=nullptr,"create isolated editor");testWindow=hwnd;
+  appearance::load();
+  check(appearance::settings().theme==0&&appearance::settings().pattern==0&&
+        appearance::palette().canvas.ToCOLORREF()==RGB(255,255,255),"default white canvas");
   doc={};const int a=doc.addAtom({0,0}),b=doc.addAtom({30,0}),c=doc.addAtom({60,0}),d=doc.addAtom({90,0});
   doc.addBond(a,b);doc.addBond(b,c);doc.addBond(c,d);selection={a,b};
   const auto original=toNative(doc);const auto selected=selection;
@@ -108,8 +125,8 @@ int main(){std::cerr<<std::unitbuf;std::cout<<std::unitbuf;
   selection={a};auto menu=canvasContextMenu(a);
   check(GetMenuState(menu,molecularAnnotationsCommand,MF_BYCOMMAND)!=UINT(-1),"selected atom context menu offers molecular annotations");DestroyMenu(menu);
   snapshot(hwnd);
-  check(hit(201).Width==74&&!helpText(201).empty(),"combined single double triple tool stays accessible");
-  check(hit(204).Width==74&&std::none_of(hits.begin(),hits.end(),[](const Hit& h){return h.id==205;})&&!helpText(204).empty(),"wedge and hash share one tool with help");
+  check(hit(201).Width==48&&hit(201).Height==48&&!helpText(201).empty(),"combined single double triple tool stays accessible");
+  check(hit(204).Width==48&&hit(204).Height==48&&std::none_of(hits.begin(),hits.end(),[](const Hit& h){return h.id==205;})&&!helpText(204).empty(),"wedge and hash share one tool with help");
   scrollTools({double(ww)/2,30},10000);snapshot(hwnd);
   check(hit(184).X>hit(copyPngCommand).X&&hit(184).Y==hit(copyPngCommand).Y,"theme icon follows image copy in the same toolbar row");
   for(int removed:{202,203,206,219,interactionToolCommand})check(std::none_of(hits.begin(),hits.end(),[&](const Hit& h){return h.id==removed;}),"redundant tools are absent from the sidebar");
@@ -125,6 +142,11 @@ int main(){std::cerr<<std::unitbuf;std::cout<<std::unitbuf;
   check(after.theme==before.theme&&after.colors==before.colors&&after.customName==before.customName&&after.patternSpacing==before.patternSpacing,"cancel restores the entire custom palette");
   editTheme(hwnd,IDOK);appearance::load();after=appearance::settings();
   check(after.theme==7&&after.colors[9]==0x123456&&after.colors[10]==0xeef4ff&&after.customName==L"My workspace"&&after.patternSpacing==34&&after.patternOpacity==27&&after.imageOpacity==65&&after.backgroundImage==L"editor-background.png","custom palette round trips through settings");
+  presetName=L"Second workspace";
+  editTheme(hwnd,IDOK);appearance::load();
+  check(appearance::settings().customName==presetName,"second preset persists");
+  SetTimer(hwnd,995,10,recallPreset);command(184);appearance::load();
+  check(appearance::settings().customName==L"My workspace","first preset remains selectable after reload");
   check(toNative(doc)==native,"theme editing preserves molecular data");
   check(appearance::palette().darkCanvas,"custom canvas brightness controls preview ink");
   snapshot(hwnd);DestroyWindow(hwnd);
