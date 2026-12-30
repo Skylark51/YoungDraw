@@ -115,16 +115,21 @@ int main(){
                   "nearest midpoint wins at five screen pixels and excludes six");
             doc={};cancel();zoom=oldZoom;guides=oldGuides;dirty=oldDirty;
         }
-        for(int mode=0;mode<3;++mode){
+        for(int mode=0;mode<4;++mode){
             doc={};selection.clear();history.clear();
             if(mode)doc.addBond(doc.addAtom({0,0}),doc.addAtom({40,13},8));
             if(mode==2)boxing=true;
+            if(mode==3){
+                selection=doc.allIds();
+                shortcut(hwnd,'D',true);
+                check(duplicateKey(VK_SHIFT),"duplicate preview active before cleanup");
+            }
             auto initial=toNative(doc);
             cleanupSeen=false;
             SetTimer(hwnd,987,10,cancelCleanup);
             shortcut(hwnd,'K',true);
             KillTimer(hwnd,987);
-            check(cleanupSeen&&toNative(doc)==initial,"Ctrl+Shift+K opens even when empty or boxing and Cancel restores document");
+            check(cleanupSeen&&!duplicateKey(VK_SHIFT)&&toNative(doc)==initial,"Ctrl+Shift+K opens even when empty, boxing or duplicating and Cancel restores document");
         }
         {
             doc={};history.clear();tool=Text;

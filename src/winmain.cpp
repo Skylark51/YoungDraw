@@ -122,6 +122,15 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR,int show){SetProcessDPIA
  auto accelerators=CreateAcceleratorTableW(&commandSearch,1);
  MSG msg{};
  while(GetMessageW(&msg,nullptr,0,0)>0){
+     if((msg.message==WM_KEYDOWN||msg.message==WM_SYSKEYDOWN)&&
+        IsWindowEnabled(hwnd)&&(msg.hwnd==hwnd||IsChild(hwnd,msg.hwnd))&&
+        (msg.wParam=='K'||(msg.wParam==VK_PROCESSKEY&&
+          MapVirtualKeyW((msg.lParam>>16)&255,MAPVK_VSC_TO_VK)=='K'))&&
+        (GetKeyState(VK_CONTROL)&0x8000)&&(GetKeyState(VK_SHIFT)&0x8000)&&
+        !(GetKeyState(VK_MENU)&0x8000)){
+         if(!(msg.lParam&(1L<<30)))SendMessageW(hwnd,WM_KEYDOWN,'K',msg.lParam);
+         continue;
+     }
      if(handlePlotManagerMessage(msg))continue;
      if(accelerators&&IsWindowEnabled(hwnd)&&(msg.hwnd==hwnd||IsChild(hwnd,msg.hwnd))&&TranslateAcceleratorW(hwnd,accelerators,&msg))continue;
      TranslateMessage(&msg);DispatchMessageW(&msg);

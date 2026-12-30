@@ -288,13 +288,13 @@ void searchCommands(){
     if(auto selected=ui::search(win,L"명령 검색 · Ctrl+Shift+F",entries,L"실행",true))command(available.at(*selected).id);
 }
 void key(WPARAM k){
-    // Let the duplicate preview consume Esc and shortcuts before global commands.
-    if(duplicateKey(k))return;
     if(k=='K'&&(GetKeyState(VK_CONTROL)&0x8000)&&(GetKeyState(VK_SHIFT)&0x8000)&&!(GetKeyState(VK_MENU)&0x8000)){
+        duplicateKey(VK_ESCAPE);
         if(stageCopyOwner||mechanismConnectionDrag||mechanismConnecting||snapPlot||dragging||drawing||boxing||panning)cancel();
         command(110);
         return;
     }
+    if(duplicateKey(k))return;
     if(k==VK_ESCAPE){cancel();tool=Select;targetContainer=0;status=L"선택·이동 · Esc / Space";redraw();return;}
     if(stageCopyOwner){
         if(k==VK_ESCAPE)cancel();
