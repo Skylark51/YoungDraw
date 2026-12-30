@@ -451,6 +451,9 @@ Alignment alignment;
 void beginAlignment(){
     alignment={};
     if(!guides||selection.empty())return;
+    // Standalone captions follow the pointer without snapping to adjacent arrows.
+    if(selection.size()==1)for(const auto& object:doc.objects)
+        if(object.id==selection.front()&&object.kind==ObjectKind::Text)return;
     // Moving a single node or a bond is a geometry edit.
     if(selection.size()==1&&(doc.atom(selection.front())||doc.bond(selection.front())))return;
     const auto& sc=sceneForPaint(true);

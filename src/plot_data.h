@@ -10,6 +10,7 @@ struct EnergyAxis { double low=0,high=1,step=1; int intervals=1; double firstTic
 inline constexpr int independentEnergyLevels = 4;
 EnergyPlot spinMultiplicityPlot();
 EnergyPlot reactionProfilePlot();
+void applyEnergyProfileStyle(EnergyPlot& plot);
 EnergyPlot newEnergyPlot(int mode,bool freeEnergy);
 bool isTransitionStateLabel(const std::string& label);
 void setEnergyStateLabel(EnergyState& state,const std::string& label);

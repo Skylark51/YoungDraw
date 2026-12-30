@@ -405,6 +405,7 @@ void command(int id){
  case 130:case spinMultiplicityPlotCommand:case reactionProfilePlotCommand:{
      const auto choice=ui::graphChoice(win,id==spinMultiplicityPlotCommand?4:0);if(!choice)break;
      sidebarPage=1;history.checkpoint(doc);EnergyPlot p=newEnergyPlot(choice->mode,choice->freeEnergy);
+     applyEnergyProfileStyle(p);
      p.id=doc.nextId++;
      Document graph;graph.style=doc.style;graph.plots.push_back(p);
      const auto bounds=makeScene(graph,measure).bounds;

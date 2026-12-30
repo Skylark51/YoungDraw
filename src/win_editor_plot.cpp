@@ -14,6 +14,31 @@
 #include "win_editor_pointer.h"
 
 namespace yd::editor {
+void tidyEnergyPlot(int id){
+    if(!plot(id)||doc.isLocked(id)||plot(id)->mode>=2)return;
+    Document candidate=doc;
+    for(auto& p:candidate.plots)if(p.id==id){
+        applyEnergyProfileStyle(p);
+        for(int pass=0;pass<32&&p.width<4000;++pass){
+            const auto rendered=makeScene(candidate,measure);
+            std::vector<std::pair<int,Rect>> labels;
+            bool overlap=false;
+            for(const auto& t:rendered.items){
+                if(t.owner!=id||t.textRole!=6||t.points.empty())continue;
+                Rect a{t.points[0].x,t.points[0].y,measure(t.text,t.fontSize,t.font,t.face),1.3*t.fontSize};
+                for(const auto& [index,b]:labels)
+                    if(index!=t.textIndex&&a.x<b.x+b.w&&b.x<a.x+a.w&&a.y<b.y+b.h&&b.y<a.y+a.h)overlap=true;
+                labels.emplace_back(t.textIndex,a);
+            }
+            if(!overlap)break;
+            double next=std::min(4000.,p.width*1.12);
+            p.p.x-=(next-p.width)/2;p.width=next;
+        }
+    }
+    if(toNative(candidate)==toNative(doc))return;
+    history.checkpoint(doc);doc=std::move(candidate);selection={id};changed();
+}
+
 
 int snapPlot=0,snapStage=-1;MechanismStage snapLabel;std::optional<PlotSnapPoint> snapStart;
 std::optional<PlotSnapPoint> nearestPlotSnap(const Scene& sc,Vec cursor){
@@ -718,10 +743,12 @@ bool plotContextMenu(Vec at){
     const auto [id,index]=*target;selection={id};SetFocus(win);redraw();
     const bool marked=plot(id)->states[index].transitionState;
     auto menu=CreatePopupMenu();AppendMenuW(menu,MF_STRING|(marked?MF_CHECKED:0),1,marked?L"TS 지정 해제 ([ ]‡ 숨김)":L"TS로 지정 ([ ]‡ 표시)");
+    if(plot(id)->mode<2&&!doc.isLocked(id))AppendMenuW(menu,MF_STRING,5,L"그래프 자동 정리");
     AppendMenuW(menu,MF_STRING,2,L"상태 이름 편집…");AppendMenuW(menu,MF_STRING,3,L"TS·이름 위치 설정…");
     if(index+1<plot(id)->states.size()&&plot(id)->mode!=independentEnergyLevels)AppendMenuW(menu,MF_STRING,4,L"다음 구간 약 50 생략 · 봉우리 3배 (물결선)");
     POINT position{LONG(at.x),LONG(at.y)};ClientToScreen(win,&position);
     const int choice=TrackPopupMenu(menu,TPM_RETURNCMD|TPM_RIGHTBUTTON,position.x,position.y,0,win,nullptr);DestroyMenu(menu);
+    if(choice==5)tidyEnergyPlot(id);
     if(choice==1)setPlotTransitionState(id,index,!marked);
     if(choice==2){tool=Text;beginInline(InlineTarget{id,6,int(index),world(at),doc.style.fontSize},world(at));}
     if(choice==3)editPlotAnnotations(id);

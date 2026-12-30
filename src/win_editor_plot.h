@@ -26,6 +26,7 @@ bool stepPlotAppearance(int id,int action,int steps);
 void editPlotAppearance(int id,int field);
 bool adjustSelectedPlotWeight(bool increase);
 void editPlotCrossings(int id);
+void tidyEnergyPlot(int id);
 void editPlotAnnotations(int id,int state=-1);
 void editPlotPhotoExcitation(int id);
 std::optional<std::pair<int,size_t>> plotStateAt(Vec at); // Canvas coordinates.

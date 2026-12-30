@@ -146,6 +146,13 @@ struct Manager{
                 }
                 auto cells=data;
                 const auto displayed=dataRows(base);
+                const bool singleProfile=base.profileStyle&&base.series.size()==1;
+                if(singleProfile)for(auto& row:cells){
+                    // Match energyGridData's label trimming before identifying new states.
+                    auto& label=row.at(0);
+                    label.erase(0,label.find_first_not_of(" \t\r"));
+                    label.erase(label.find_last_not_of(" \t\r")+1);
+                }
                 // Use the same exact-label-first row mapping as energyGridData,
                 // including rows shifted by deletion or renamed in place.
                 std::vector<int> sourceRows(cells.size(),-1);std::set<size_t> usedRows;
@@ -164,6 +171,10 @@ struct Manager{
                 // Renaming a header must not parse the rounded display cells or
                 // change the stored energy precision and state metadata.
                 auto revised=saved!=versions.end()||data==displayed?base:energyGridData(base,cells);
+                if(singleProfile&&saved==versions.end()&&data!=displayed){
+                    for(size_t row=0;row<revised.states.size();++row)
+                        if(sourceRows[row]<0)revised.states[row].labelPlacement=4;
+                }
                 for(size_t i=0;i<revised.series.size();++i)revised.series[i].name=ui::utf8(titles.at(i+1));
                 versions[tableHistory.revision]=revised;
                 Document before=doc;const auto old=*current;relocatePlot(old,revised);*graph()=std::move(revised);

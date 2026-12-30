@@ -189,6 +189,7 @@ struct EnergyPlot {
     double inkScale=1; // Graph and attached structure stroke weight; independent of font size.
     std::string energySymbol; // Empty preserves legacy axis titles; new graphs choose ΔE or ΔG.
     std::optional<EnergySource> source;
+    bool profileStyle=false;
 };
 struct Group { int id=0; std::vector<int> members; bool figurePanel=false; };
 enum class MeasurementKind { Distance, Angle };

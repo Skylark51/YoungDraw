@@ -758,6 +758,7 @@ Scene makeScene(const Document& d,const Measure& measure){
             for(auto& state:reference->states)state.labelPath=0;
         }
         const auto& plot=stacked?*reference:original;
+        const bool singleProfile=plot.profileStyle&&original.series.size()<=1;
         auto functionalText=[](size_t k,const std::string& text)->std::string{
             switch(k){
                 case 0:return text;
@@ -953,6 +954,7 @@ Scene makeScene(const Document& d,const Measure& measure){
         energyFont=std::min(energyFont,std::max(4.,(plot.energyAtTop?w*.95:h*.95)/std::max(1.,scriptWidth(plot.energyAtTop?energyHeader+unitCaption:yCaption,1))));
         auto plotText=[&](const std::string& text,Vec at,double size,const std::string& color="#000000",bool centered=false,int role=0,int index=-1){
             Primitive item;item.type=Primitive::Text;item.owner=owner;item.textRole=role;item.textIndex=index;item.text=text;item.fontSize=size;item.face=role==7&&plot.legendFace>=0?plot.legendFace:faceFor(text);item.color=color;
+            if(singleProfile&&(role==6||role==8))item.face|=1;
             item.font=graphFont(text,role==7);
             emitText(s.items,item,at,centered,measure);
         };
@@ -1365,8 +1367,8 @@ Scene makeScene(const Document& d,const Measure& measure){
                 // leaves missing marks/labels absent. Crossings always keep their route.
                 if(!plot.connectGaps&&!left.crossing&&!right.crossing&&left.index+1!=right.index)continue;
                 const auto colorIndex=right.crossing?right.index:left.index;
-                path.color=colorIndex<basePath.segmentColors.size()&&!basePath.segmentColors[colorIndex].empty()
-                    ?basePath.segmentColors[colorIndex]:basePath.color;
+                const bool customSegment=colorIndex<basePath.segmentColors.size()&&!basePath.segmentColors[colorIndex].empty();
+                path.color=customSegment?basePath.segmentColors[colorIndex]:basePath.color;
                 if(!left.crossing&&!right.crossing&&plot.states[left.index].photoPath==int(pathIndex)&&
                     std::abs(left.right.y-right.left.y)>1e-6){
                     photonArrow(left.right,right.left,path);
@@ -1378,7 +1380,13 @@ Scene makeScene(const Document& d,const Measure& measure){
                     double start=stateX(left.index)+inset,end=stateX(left.index+1)-inset;
                     breakX=start+(end-start)*plot.states[left.index].breakPosition;
                 }
+                if(singleProfile){
+                    if(!customSegment)path.color="#888888";
+                    path.width=basePath.width*.5;
+                    path.dash=1;
+                }
                 connect(left.right,right.left,path,breakX,left.index<plot.states.size()?(plot.states[left.index].breakOmit>0?1.:plot.states[left.index].breakScale):1.,left.index<plot.states.size()?plot.states[left.index].breakStyle:0);
+                path.width=basePath.width;
                 if(plot.mode==0||(plot.mode!=2&&!path.dash))continue;
                 auto solidEnd=[&](Vec point,Vec other){
                     const auto toward=other-point;
@@ -1605,7 +1613,7 @@ Scene makeScene(const Document& d,const Measure& measure){
         if(plot.showValues)for(size_t k=0;k<paths.size();k++)for(size_t i=0;i<paths[k].values.size();i++)if(visible(paths[k],i)&&sharedStarts[k]!=i){
             std::ostringstream out;out.imbue(std::locale::classic());out<<std::fixed<<std::setprecision(1)<<paths[k].values[i];
             Vec anchor=pointAt(i,paths[k].values[i]);
-            captions.push_back({anchor,energyCellText(paths[k],i,out.str()),i<paths[k].levelColors.size()&&!paths[k].levelColors[i].empty()?paths[k].levelColors[i]:paths[k].color,k,i,{}});
+            captions.push_back({anchor,plot.profileStyle?out.str():energyCellText(paths[k],i,out.str()),i<paths[k].levelColors.size()&&!paths[k].levelColors[i].empty()?paths[k].levelColors[i]:paths[k].color,k,i,{}});
         }
         if(stacked){
             const auto primary=captions;
@@ -1615,7 +1623,7 @@ Scene makeScene(const Document& d,const Measure& measure){
                 std::ostringstream number;
                 number.imbue(std::locale::classic());
                 number<<std::fixed<<std::setprecision(1)<<method.values[base.index];
-                captions.push_back({base.anchor,functionalText(k,energyCellText(method,base.index,number.str())),method.color,k,base.index,{}});
+                captions.push_back({base.anchor,functionalText(k,plot.profileStyle?number.str():energyCellText(method,base.index,number.str())),method.color,k,base.index,{}});
             }
         }
         // A state's labels always follow its numerical energy order, irrespective of path order.
@@ -1631,6 +1639,14 @@ Scene makeScene(const Document& d,const Measure& measure){
         auto fitGroup=[&](size_t first,size_t end,double font,bool allowConnectors)->bool{
             size_t count=end-first;if(!count)return true;
             double th=font*1.3,gap=std::max({2.,font*.20,plot.valueGap}),pitch=th+gap;
+            if(singleProfile){
+                auto& caption=captions[first];
+                const bool above=caption.index<plot.states.size()&&plot.states[caption.index].transitionState;
+                const double width=textWidth(measure,caption.text,font,graphFont(caption.text),faceFor(caption.text)|1);
+                caption.box={caption.anchor.x-width/2,caption.anchor.y+(above?-gap-th:gap),width,th};
+                placedValueBoxes.push_back(caption.box);
+                return true;
+            }
             double minY=topY+2,maxY=y0-th-4,step=std::max(.5,h/600.);
             if(stacked){
                 const auto anchor=captions[first].anchor;
@@ -1758,7 +1774,14 @@ Scene makeScene(const Document& d,const Measure& measure){
             const double width=scriptWidth(label,stateFont);
             const double topPad=label.find("^{")==std::string::npos?0:stateFont*.4;
             Rect box{x-width/2,y+state.labelOffset.y,width,stateFont*1.3+topPad};
-            if(state.labelOffset.x==0&&state.labelOffset.y==0){
+            if(singleProfile){
+                const double level=pointAt(i,paths[path].values[i]).y;
+                const double gap=std::max({2.,valueFont*.2,plot.valueGap});
+                if(state.transitionState)
+                    box.y=(caption==captions.end()?level-gap:caption->box.y-2)-box.h+state.labelOffset.y;
+                else
+                    box.y=(caption==captions.end()?level+gap:caption->box.y+caption->box.h+2)+state.labelOffset.y;
+            }else if(state.labelOffset.x==0&&state.labelOffset.y==0){
                 auto clear=[&](const Rect& other){if(overlaps(box,other))box.y=other.y+other.h+5;};
                 for(size_t pass=0;pass<=external.size()+placedValueBoxes.size();++pass){
                     const double old=box.y;

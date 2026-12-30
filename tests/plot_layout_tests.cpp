@@ -16,6 +16,21 @@ static bool overlaps(Rect a,Rect b){return a.x<b.x+b.w-0.01&&a.x+a.w>b.x+0.01&&a
 static EnergyPlot sample(){EnergyPlot p;p.id=1;p.p={30,90};p.width=760;p.height=400;p.states={{"R",0,{},{}},{"TS1",37.2,{},{}},{"I",17.7,{},{}},{"TS2",27.3,{},{}},{"P",-9.9,{},{}}};p.series={{"Path 1","#167d9a",{0,37.2,17.7,27.3,-9.9},0,2},{"Path 2","#b44758",{0,37.2,17.7,27.3,-9.9},1,2}};return p;}
 int main(){try{
     {
+        Document d;auto g=newEnergyPlot(0,true);g.id=1;
+        applyEnergyProfileStyle(g);d.plots={g};
+        check(g.energyAtTop&&!g.showXAxis&&g.showYAxis,"profile axes");
+        bool title=false,value=false,connector=false;
+        for(const auto& item:makeScene(d,measure).items){
+            title|=item.textRole==6&&item.textIndex==1&&(item.face&1);
+            value|=item.text=="20.0"&&(item.face&1);
+            connector|=item.color=="#888888";
+        }
+        check(title,"profile title");check(value,"profile value");check(connector,"profile connector");
+#ifdef TEST_CDXML
+        check(fromCdxml(toCdxml(d)).plots.at(0).profileStyle,"profile round trip");
+#endif
+    }
+    {
         auto graph=sample();graph.series.resize(1);graph.showValues=false;
         auto& path=graph.series.front();path.color="#123456";path.marker=0;
         path.present={false,true,false,false,true};

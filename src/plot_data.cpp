@@ -48,6 +48,19 @@ std::string plotEnergySymbol(const EnergyPlot& p){
     if(p.yLabel=="ΔE"||p.yLabel=="ΔG")return p.yLabel;
     return "ΔG";
 }
+void applyEnergyProfileStyle(EnergyPlot& p){
+    if(p.mode>=2)return;
+    p.profileStyle=true;
+    p.showXAxis=false;p.showYAxis=true;p.energyAtTop=true;p.showYTicks=false;
+    p.showValues=true;
+    if(p.series.size()==1){
+        auto& path=p.series.front();
+        path.color="#000000";path.levelColors.clear();path.segmentColors.clear();
+        path.dash=0;path.width=2.4;
+    }
+    for(auto& state:p.states)state.position.reset();
+    for(auto& state:p.states){state.labelPlacement=4;state.labelOffset={};}
+}
 EnergyPlot newEnergyPlot(int mode,bool freeEnergy){
     if(mode<0||mode>independentEnergyLevels)throw std::runtime_error("Invalid graph mode");
     EnergyPlot p=mode==independentEnergyLevels?spinMultiplicityPlot():EnergyPlot{};
@@ -628,6 +641,7 @@ EnergyPlot energyGridData(const EnergyPlot& original,const std::vector<std::vect
         states.push_back({label,energies[0].back(),-1});
     }
     std::vector<int> mapping;
+    // Copy the full plot so grid edits preserve profileStyle and other display settings.
     EnergyPlot candidate=original;setEnergyData(candidate,states,true,&mapping);
     for(size_t k=0;k<paths;k++){candidate.series[k].values=std::move(energies[k]);candidate.series[k].present=std::move(present[k]);candidate.series[k].valueLabels=std::move(valueLabels[k]);}
     // A shared point has one physical energy. Editing either copy updates all
