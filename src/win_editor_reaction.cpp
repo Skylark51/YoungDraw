@@ -387,6 +387,10 @@ HMENU canvasContextMenu(int contextOwner,int copyOwner){
         add(plotManagerCommand,L"그래프 관리…");add(137,L"축 설정…");add(plotAnnotationsCommand,L"TS·이름 위치…");add(addEnergyGapCommand,L"에너지 갭…");
     }else if(!selection.empty()){
         add(121,L"선택 항목 편집…");add(165,L"크기 조정…");
+        if(selection.size()>1){
+            add(498,L"가로 한 줄 균등 정렬");
+            add(499,L"세로 한 줄 균등 정렬");
+        }
         const bool chemical=std::any_of(selection.begin(),selection.end(),[](int id){return doc.atom(id)||doc.bond(id);});
         if(chemical){add(molecularAnnotationsCommand,L"분자 주석…");add(abbreviateGroupsCommand,L"작용기 약어…");add(110,L"구조 정리…");add(166,L"벤젠을 Ph로 축약");}
         if(!isolatedStructureEditing)add(includeMechanismCommand,L"메커니즘에 편입…");add(112,L"템플릿으로 보관…");add(copyPngCommand,L"그림으로 복사");

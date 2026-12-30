@@ -61,6 +61,60 @@ int main(){
         check(RegisterClassW(&wc)!=0,"register shortcut regression window");
         hwnd=CreateWindowExW(0,wc.lpszClassName,L"Shortcuts",WS_OVERLAPPEDWINDOW,0,0,1440,940,nullptr,nullptr,wc.hInstance,nullptr);
         check(hwnd&&documentTabs,"create document tabs");
+        {
+            const auto oldZoom=zoom;
+            const bool oldGuides=guides,oldDirty=dirty;
+            zoom=2;guides=true;
+            doc={};history.clear();
+            selection={doc.addAtom({0,0},8)};
+            const auto original=toNative(doc);
+            const auto source=selection;
+            auto press=[&](WPARAM key){SendMessageW(hwnd,WM_KEYDOWN,key,0);};
+            shortcut(hwnd,'D',true);
+            check(duplicateKey(VK_SHIFT)&&toNative(doc)==original,"Ctrl+Shift+D previews without editing");
+            press(VK_ESCAPE);
+            check(!duplicateKey(VK_SHIFT)&&selection==source&&toNative(doc)==original&&!history.undo(doc),
+                  "Escape cancels duplicate without an undo entry");
+            shortcut(hwnd,'D',true);
+            press(VK_DOWN);
+            check(toNative(doc)==original,"nudge moves preview only");
+            press(VK_RETURN);
+            check(doc.atoms.size()==2&&std::abs(doc.atoms.back().p.y-0.5)<1e-8,
+                  "Enter commits one screen pixel of vertical adjustment");
+            const Vec step=doc.atoms.back().p;
+            const auto once=toNative(doc);
+            shortcut(hwnd,'D',true);
+            press(VK_RETURN);
+            check(doc.atoms.size()==3&&(doc.atoms.back().p-step*2).length()<1e-8,
+                  "repeat uses the adjusted displacement");
+            check(history.undo(doc)&&toNative(doc)==once,"undo removes repeated copy");
+            check(history.undo(doc)&&toNative(doc)==original,"undo removes first copy");
+            doc={};selection.clear();history.clear();
+            Object arrow{};arrow.kind=ObjectKind::Line;arrow.head=1;arrow.id=1;
+            arrow.points={{0,0},{100,5.2}};
+            const double length=arrow.points[1].length();
+            matchArrow(arrow,1);
+            check((arrow.points[1]-Vec{length,0}).length()<1e-8,"just inside three degrees snaps horizontally");
+            arrow.points={{5.2,-100},{0,0}};
+            matchArrow(arrow,0);
+            check((arrow.points[0]-Vec{0,-length}).length()<1e-8,"reverse handle snaps vertically");
+            arrow.points={{0,0},{100,5.3}};
+            matchArrow(arrow,1);
+            check(std::abs(arrow.points[1].y-5.3)<1e-8,"just outside three degrees stays free");
+            arrow.points={{0,0},{100,0}};
+            auto reference=[&](int id,double y,double span){
+                Object line=arrow;line.id=id;
+                line.points={{50-span/2,y},{50+span/2,y}};
+                doc.objects.push_back(line);
+            };
+            reference(2,80,100);
+            reference(3,10,102.5);
+            reference(4,1,103);
+            matchArrow(arrow,1);
+            check(std::abs(arrow.points[1].x-102.5)<1e-8,
+                  "nearest midpoint wins at five screen pixels and excludes six");
+            doc={};cancel();zoom=oldZoom;guides=oldGuides;dirty=oldDirty;
+        }
         for(int mode=0;mode<3;++mode){
             doc={};selection.clear();history.clear();
             if(mode)doc.addBond(doc.addAtom({0,0}),doc.addAtom({40,13},8));

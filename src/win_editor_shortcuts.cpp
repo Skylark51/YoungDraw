@@ -142,7 +142,8 @@ void hotkey(char c){
 
 void alignSelection(int id){
     Document candidate=doc;
-    if(alignObjects(candidate,selection,AlignMode(id-190))){history.checkpoint(doc);doc=std::move(candidate);changed();status=L"선택한 구조·객체를 정렬했습니다. Ctrl+Z로 되돌릴 수 있습니다.";}
+    const auto mode=id==498?AlignMode::Row:id==499?AlignMode::Column:AlignMode(id-190);
+    if(alignObjects(candidate,selection,mode)){history.checkpoint(doc);doc=std::move(candidate);changed();status=L"선택한 구조·객체를 정렬했습니다. Ctrl+Z로 되돌릴 수 있습니다.";}
     else status=L"정렬은 두 개 이상, 간격 배분은 세 개 이상의 구조·객체를 선택하세요.";
     repeatAction=[id](){alignSelection(id);};redraw();
 }
@@ -223,7 +224,7 @@ void showHelp(){
     entries.push_back({L"배치 · 정렬, 이동, 반전",
         L"Ctrl+Shift+Alt+L/C/R 가로 정렬, T/M/B 세로 정렬, H/V 간격 배분. Ctrl+Shift+H/V 반전. 방향키 1 pt, Shift+방향키 10 pt, Alt+방향키 회전, Ctrl+방향키 반응 복제."});
     entries.push_back({L"그리기 · 도구, 첨자, 클립보드",
-        L"Del 선택 항목 또는 포인터 아래의 원자·결합·그리기 항목 삭제. 원자에 마우스를 대고 X: X 라벨 표시 / 빈 공간에서 x: 단일 결합 도구. Space 선택 도구, Shift+G 오비탈, F9/F10 아래·위첨자, Ctrl+D CDXML 복사, Ctrl+Shift+X 반응 배치. 선택 도구로 화살표를 선택한 뒤 양끝 원을 드래그해 길이와 방향을 조정합니다. Ctrl+우클릭 드래그로 화면을 이동합니다."});
+        L"Del 선택 항목 또는 포인터 아래의 원자·결합·그리기 항목 삭제. 원자에 마우스를 대고 X: X 라벨 표시 / 빈 공간에서 x: 단일 결합 도구. Space 선택 도구, Shift+G 오비탈, F9/F10 아래·위첨자, Ctrl+D CDXML 복사, Ctrl+Shift+D 반복 복제, Ctrl+Shift+X 반응 배치. 선택 도구로 화살표를 선택한 뒤 양끝 원을 드래그해 길이와 방향을 조정합니다. Ctrl+우클릭 드래그로 화면을 이동합니다."});
     entries.push_back({L"작업 공간 · 스크롤, 도구 고정, 명령 검색",
         L"작은 창에서는 도구 영역에 마우스를 두고 휠을 돌립니다. 그리기 도구를 우클릭해 상단에 고정합니다. Ctrl+Shift+F를 누르고 명령을 검색해 Enter로 실행합니다."});
     entries.push_back({L"구조 · 분자 주석",
@@ -287,6 +288,8 @@ void searchCommands(){
     if(auto selected=ui::search(win,L"명령 검색 · Ctrl+Shift+F",entries,L"실행",true))command(available.at(*selected).id);
 }
 void key(WPARAM k){
+    // Let the duplicate preview consume Esc and shortcuts before global commands.
+    if(duplicateKey(k))return;
     if(k=='K'&&(GetKeyState(VK_CONTROL)&0x8000)&&(GetKeyState(VK_SHIFT)&0x8000)&&!(GetKeyState(VK_MENU)&0x8000)){
         if(stageCopyOwner||mechanismConnectionDrag||mechanismConnecting||snapPlot||dragging||drawing||boxing||panning)cancel();
         command(110);
@@ -325,7 +328,8 @@ void key(WPARAM k){
         if(shift&&(k=='H'||k=='V')){command(k=='H'?160:161);return;}
         if(shift&&k=='X'){command(125);return;}
         if(shift&&(k=='C'||k=='L')){alignSelectedText(k=='C'?1:0);return;}
-        if(shift&&(k=='N'||k=='M'||k=='J'||k=='R'||k=='D')){status=L"이 ChemDraw 단축키에 해당하는 기능은 아직 지원하지 않습니다.";redraw();return;}
+        if(shift&&k=='D'){repeatDuplicate();return;}
+        if(shift&&(k=='N'||k=='M'||k=='J'||k=='R')){status=L"이 ChemDraw 단축키에 해당하는 기능은 아직 지원하지 않습니다.";redraw();return;}
         switch(k){
         case VK_TAB:if(!documents.empty())switchDocumentTab((activeDocument+documents.size()+(shift?-1:1))%documents.size());break;
         case 'W':command(109);break;case 'N':command(100);break;case 'O':command(101);break;case 'S':save(shift);break;

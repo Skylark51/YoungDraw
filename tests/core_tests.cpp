@@ -163,6 +163,28 @@ int main(){try{
   check(std::abs(centerOf(roots[1]).x-(first+last)/2)<1e-8&&centerOf(roots[0]).x==first&&centerOf(roots[2]).x==last,"distribution preserves outer objects and equalizes gaps");
   check(!alignObjects(layout,{roots[0]},AlignMode::MiddleY),"alignment needs independent objects");
  }
+ for(auto mode:{AlignMode::Row,AlignMode::Column}){
+  Document layout;std::vector<int> roots;
+  auto addStructure=[&](Vec p,Vec offset,int element){
+   int a=layout.addAtom(p),b=layout.addAtom(p+offset);
+   layout.addBond(a,b);setAtomElement(layout,b,element);roots.push_back(a);
+  };
+  addStructure({0,0},{30,0},6);
+  addStructure({110,210},{24,18},8);
+  addStructure({320,310},{0,30},17);
+  const bool row=mode==AlignMode::Row;
+  check(alignObjects(layout,roots,mode),row?"arrange three structures in a row":"arrange three structures in a column");
+  auto bounds=[&](int id){return makeScene(layout.subset(layout.component(id))).bounds;};
+  const auto a=bounds(roots[0]),b=bounds(roots[1]),c=bounds(roots[2]);
+  auto center=[&](const auto& box){return row?box.y+box.h/2:box.x+box.w/2;};
+  auto gap=[&](const auto& left,const auto& right){
+   return row?right.x-(left.x+left.w):right.y-(left.y+left.h);
+  };
+  check(std::abs(center(a)-center(b))<1e-8&&std::abs(center(a)-center(c))<1e-8,
+        row?"row shares visible Y centers":"column shares visible X centers");
+  check(gap(a,b)>0&&gap(b,c)>0&&std::abs(gap(a,b)-gap(b,c))<1e-8,
+        row?"row has equal visible horizontal gaps":"column has equal visible vertical gaps");
+ }
  {Document lengths;int c=lengths.addAtom({0,0});
   check(std::abs(defaultBondLength(lengths,c,BondKind::Single,6)-30)<1e-9,"C-C single reference length");
   check(std::abs(defaultBondLength(lengths,c,BondKind::Double,6)-26.8)<1e-9,"C=C length follows double-bond radii");

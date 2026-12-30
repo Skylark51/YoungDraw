@@ -1,3 +1,4 @@
+#include "win_editor_render.h"
 #include "drawing_geometry.h"
 #include "win_editor_canvas.h"
 #include "win_editor_chrome.h"
@@ -6,6 +7,7 @@
 #include "win_editor_tool_options.h"
 #include "win_editor_plot.h"
 #include "win_editor_pointer.h"
+#include "win_editor_tabs.h"
 #include "win_editor_reaction.h"
 #include "win_editor_state.h"
 #include "win_editor_shortcuts.h"
@@ -417,7 +419,30 @@ std::optional<yd::Rect> selectionFrame(const Scene& sc,const std::vector<int>& i
     return frame;
 }
 namespace {
+struct DuplicateOrigin {
+    size_t tab;
+    std::vector<int> ids;
+    Vec origin;
+};
+DuplicateOrigin lastCopy{};
+void appendCopy(const Document& fragment,Vec offset){
+    const auto box=makeScene(fragment).bounds;
+    int first=doc.nextId;
+    doc.append(fragment,offset);
+    selection.clear();
+    for(int id:doc.allIds())if(id>=first)selection.push_back(id);
+    lastCopy={activeDocument,selection,{box.x,box.y}};
+}
+struct CopyPreview {
+    Scene scene;
+    Vec start,offset;
+    bool held=false;
+};
+std::optional<CopyPreview> previewCopy;
+struct GapGuide {bool vertical;double first,second,length,cross;};
 struct Alignment {
+    std::vector<GapGuide> gaps;
+    std::optional<std::pair<Vec,Vec>> reference;
     std::optional<yd::Rect> moving;
     std::vector<yd::Rect> targets;
     std::optional<double> x,y;
@@ -441,7 +466,41 @@ void beginAlignment(){
     for(const auto& [id,b]:sc.objectBounds)
         if(!visited.count(id)&&!doc.bond(id)&&!doc.atom(id))alignment.targets.push_back(b);
 }
+void matchSpacing(bool vertical,Vec delta,double& correction,std::optional<double>& line){
+    auto b=*alignment.moving;
+    double start=vertical?b.y+delta.y:b.x+delta.x;
+    double size=vertical?b.h:b.w;
+    double cross=vertical?b.x+delta.x+b.w/2:b.y+delta.y+b.h/2;
+    struct Span {double lo,hi;};
+    std::vector<Span> row;
+    for(auto t:alignment.targets){
+        double edge=vertical?t.x:t.y;
+        if(cross<edge||cross>edge+(vertical?t.w:t.h))continue;
+        row.push_back(vertical?Span{t.y,t.y+t.h}:Span{t.x,t.x+t.w});
+    }
+    std::sort(row.begin(),row.end(),[](Span a,Span b){return a.lo<b.lo;});
+    std::optional<GapGuide> best;
+    auto consider=[&](double position,double first,double second,double gap){
+        if(gap<=0||std::abs(position-start)>=std::abs(correction))return;
+        correction=position-start;
+        best=GapGuide{vertical,first,second,gap,cross};
+    };
+    for(size_t i=1;i<row.size();++i){
+        auto a=row[i-1],c=row[i];
+        double gap=c.lo-a.hi;
+        if(start>=a.hi&&start+size<=c.lo){
+            double half=(gap-size)/2;
+            consider(a.hi+half,a.hi,c.lo-half,half);
+        }
+        if(start>=c.hi&&(i+1==row.size()||c.hi+gap+size<=row[i+1].lo))
+            consider(c.hi+gap,a.hi,c.hi,gap);
+        if(start+size<=a.lo&&(i==1||a.lo-gap-size>=row[i-2].hi))
+            consider(a.lo-gap-size,a.lo-gap,a.hi,gap);
+    }
+    if(best){line.reset();alignment.gaps.push_back(*best);}
+}
 Vec alignDrag(Vec delta){
+    alignment.gaps.clear();
     alignment.x.reset();alignment.y.reset();
     if(!alignment.moving||!guides||(GetKeyState(VK_MENU)&0x8000))return delta;
     const auto b=*alignment.moving;
@@ -453,19 +512,149 @@ Vec alignDrag(Vec delta){
         if((!constrained||delta.x!=0)&&std::abs(mx)<std::abs(dx)){dx=mx;alignment.x=x;}
         if((!constrained||delta.y!=0)&&std::abs(my)<std::abs(dy)){dy=my;alignment.y=y;}
     }
-    if(alignment.x)delta.x+=dx;
-    if(alignment.y)delta.y+=dy;
+    if(!constrained||delta.x!=0)matchSpacing(false,delta,dx,alignment.x);
+    if(!constrained||delta.y!=0)matchSpacing(true,delta,dy,alignment.y);
+    if(alignment.x||std::abs(dx)<5/zoom)delta.x+=dx;
+    if(alignment.y||std::abs(dy)<5/zoom)delta.y+=dy;
     return delta;
 }
 }
+void matchArrow(Object& o,int handle){
+    alignment.reference.reset();
+    if(!guides||(GetKeyState(VK_MENU)&0x8000)||o.kind!=ObjectKind::Line||!o.head||o.points.size()!=2)return;
+    Vec fixed=o.points[1-handle],v=o.points[handle]-fixed;
+    const double len=v.length();
+    if(len*zoom<5)return;
+    const double tolerance=len*std::sin(3.141592653589793/60);
+    if(std::abs(v.y)<=tolerance)v={std::copysign(len,v.x),0};
+    else if(std::abs(v.x)<=tolerance)v={0,std::copysign(len,v.y)};
+    o.points[handle]=fixed+v;
+    Vec center=fixed+v*0.5;
+    double best=1e100;
+    for(const auto& other:doc.objects){
+        if(other.id==o.id||other.kind!=ObjectKind::Line||!other.head||other.points.size()!=2)continue;
+        Vec a=other.points[0],b=other.points[1];
+        double target=(b-a).length(),error=std::abs(target-len);
+        double distance=((a+b)*0.5-center).length();
+        if(target>0&&error*zoom<=5&&distance<best){
+            best=distance;
+            o.points[handle]=fixed+v*(target/len);
+            alignment.reference=std::make_pair(a,b);
+        }
+    }
+}
+void repeatDuplicate(){
+    if(dragging||drawing||boxing||selection.empty())return;
+    auto fragment=selectedDocument();
+    if(fragment.allIds().empty())return;
+    auto b=makeScene(fragment).bounds;
+    Vec step{};
+    if(lastCopy.tab==activeDocument&&lastCopy.ids==selection)
+        step=Vec{b.x,b.y}-lastCopy.origin;
+    if(step.length()<1e-6)step={b.w+doc.style.bondLength,0};
+    beginAlignment();
+    if(alignment.moving)alignment.targets.push_back(*alignment.moving);
+    previewCopy=CopyPreview{makeScene(fragment,measure),step,step};
+    for(auto& item:previewCopy->scene.items){
+        item.dash=1;
+        item.color="#2581cc";
+        item.opacity=170;
+        if(item.type==Primitive::Image)item.type=Primitive::Box;
+        item.filled=false;
+    }
+    status=L"복제 위치 드래그 · 방향키 조정 · Enter 또는 클릭 · Esc 취소";
+    redraw();
+}
+void confirmDuplicate(){
+    if(!previewCopy)return;
+    Vec offset=previewCopy->offset;
+    previewCopy.reset();
+    alignment={};
+    dragging=false;
+    ReleaseCapture();
+    if(offset.length()<1e-6){redraw();return;}
+    history.checkpoint(doc);
+    appendCopy(selectedDocument(),offset);
+    status=L"복제 완료";
+    changed();
+}
+bool duplicateKey(int key){
+    if(!previewCopy)return false;
+    if(key==VK_ESCAPE){cancel();status=L"복제 취소";return true;}
+    if(key==VK_RETURN){confirmDuplicate();return true;}
+    if(!dragging&&key>=VK_LEFT&&key<=VK_DOWN){
+        Vec delta{double((key==VK_RIGHT)-(key==VK_LEFT)),double((key==VK_DOWN)-(key==VK_UP))};
+        previewCopy->start=previewCopy->offset=previewCopy->offset+delta*(1/zoom);
+        redraw();
+    }
+    return true;
+}
 void drawAlignment(Graphics& g,Color color){
+    if(previewCopy){
+        auto saved=g.Save();
+        Vec at=screen(previewCopy->offset);
+        g.TranslateTransform(float(at.x),float(at.y));
+        g.ScaleTransform(float(zoom),float(zoom));
+        const auto& existing=sceneForPaint(true).objectBounds;
+        bool overlap=false;
+        for(auto [id,r]:previewCopy->scene.objectBounds){
+            r.x+=previewCopy->offset.x;
+            r.y+=previewCopy->offset.y;
+            for(const auto& [owner,t]:existing){
+                if(r.x<t.x+t.w&&t.x<r.x+r.w&&r.y<t.y+t.h&&t.y<r.y+r.h){
+                    overlap=true;
+                    break;
+                }
+            }
+            if(overlap)break;
+        }
+        for(auto& item:previewCopy->scene.items)item.color=overlap?"#df481e":"#2581cc";
+        render(g,previewCopy->scene);
+        g.Restore(saved);
+    }
+    auto measure=[&](const Object& o,int handle){
+        if(o.kind!=ObjectKind::Line||!o.head||o.points.size()!=2||doc.style.bondLength<=0)return;
+        Vec v=o.points[1]-o.points[0],at=screen(o.points[handle]);
+        if(v.length()*zoom<5)return;
+        double angle=v.y==0?(v.x<0?180.:0.):std::atan2(-v.y,v.x)*180/3.141592653589793;
+        wchar_t label[80];
+        swprintf_s(label,L"%.2f×  %s%.1f°",v.length()/doc.style.bondLength,angle>0?L"+":L"",angle);
+        Gdiplus::Font font(L"Arial",12,FontStyleRegular,UnitPixel);
+        SolidBrush ink(color);
+        g.DrawString(label,-1,&font,PointF(float(at.x)+10,float(at.y)-22),&ink);
+    };
+    if(drawing&&tool==Arrow)measure(draftArrow(mouse),1);
+    else if(dragging&&moved&&curveHandle>=0)
+        for(const auto& o:doc.objects)if(o.id==curveOwner)measure(o,curveHandle);
+    if(guides&&alignment.reference&&((drawing&&tool==Arrow)||(dragging&&curveHandle>=0))){
+        auto a=screen(alignment.reference->first),b=screen(alignment.reference->second);
+        Pen glow(Color(115,color.GetR(),color.GetG(),color.GetB()),6.f);
+        g.DrawLine(&glow,float(a.x),float(a.y),float(b.x),float(b.y));
+    }
     if(!dragging||!guides)return;
     Pen pen(color,1.f);pen.SetDashStyle(DashStyleDash);
+    for(auto gap:alignment.gaps){
+        auto point=[&](double v){return screen(gap.vertical?Vec{gap.cross,v}:Vec{v,gap.cross});};
+        Gdiplus::Font font(L"Arial",12,FontStyleRegular,UnitPixel);
+        SolidBrush ink(color);
+        wchar_t label[40];
+        swprintf_s(label,L"%.1f",gap.length);
+        for(double start:{gap.first,gap.second}){
+            auto a=point(start),b=point(start+gap.length);
+            g.DrawLine(&pen,float(a.x),float(a.y),float(b.x),float(b.y));
+            g.DrawString(label,-1,&font,PointF(float((a.x+b.x)/2)+(gap.vertical?4.f:-12.f),
+                float((a.y+b.y)/2)-(gap.vertical?7.f:17.f)),&ink);
+        }
+    }
     if(alignment.x){const float x=float(screen({*alignment.x,0}).x);g.DrawLine(&pen,x,float(top),x,float(wh-bottom));}
     if(alignment.y){const float y=float(screen({0,*alignment.y}).y);g.DrawLine(&pen,float(left),y,float(ww-right),y);}
 }
 void updateDrag(){
     if(!dragging)return;Vec delta=(mouse-down)*(1/zoom);if(GetKeyState(VK_SHIFT)&0x8000)delta=std::abs(delta.x)>std::abs(delta.y)?Vec{delta.x,0}:Vec{0,delta.y};
+    if(previewCopy){
+        previewCopy->offset=(mouse-down).length()<=2?previewCopy->start:alignDrag(previewCopy->start+delta);
+        return;
+    }
     if((mouse-down).length()<=2&&!moved)return;moved=true;
     if(rotationDrag){updateRotation();return;}
     if(energyDrag)return;doc=dragBase;
@@ -496,11 +685,27 @@ void updateDrag(){
         return;
     }
     if(annotationDrag){auto* a=doc.atom(annotationDrag);a->annotationManual=true;a->annotationOffset=annotationStart+delta-a->p;return;}
-    if(curveHandle>=0){for(auto& o:doc.objects)if(o.id==curveOwner){o.points[size_t(curveHandle)]=o.points[size_t(curveHandle)]+delta;}return;}
-    if(copyDrag){auto fragment=selectedDocument();int first=doc.nextId;doc.append(fragment);selection.clear();for(int id:doc.allIds())if(id>=first)selection.push_back(id);copyDrag=false;dragBase=doc;}doc.translate(selection,alignDrag(delta));
+    if(curveHandle>=0){for(auto& o:doc.objects)if(o.id==curveOwner){o.points[size_t(curveHandle)]=o.points[size_t(curveHandle)]+delta;matchArrow(o,curveHandle);}return;}
+    if(copyDrag){
+        appendCopy(selectedDocument(),{});
+        if(alignment.moving)alignment.targets.push_back(*alignment.moving);
+        copyDrag=false;
+        dragBase=doc;
+    }
+    doc.translate(selection,alignDrag(delta));
 }
-void cancel(){resetBondAngle();alignment={};cancelToolHold();cancelStageCopy();mechanismConnecting=mechanismConnectionDrag=false;connectionEdge=-1;selectedCycleOwner=0;selectedCycleArrow=-1;snapPlot=0;snapStart.reset();pendingEnergyGap.reset();if(dragging){doc=dragBefore;if(rotationDrag||!dragSelection.empty())selection=dragSelection;}rotationDrag.reset();dragSelection.clear();energyDrag.reset();stageArrowDrag.reset();drawing=dragging=boxing=panning=rightPanning=false;curveHandle=-1;annotationDrag=0;crossingDrag.reset();gapDrag.reset();plotLevelDrag.reset();plotAxisDrag.reset();stagePositionDrag.reset();ReleaseCapture();redraw();}
-void mouseDown(Vec p){alignment={};hideTooltip();for(auto& h:hits)if((h.id==150||h.id==156)&&h.box.Contains(float(p.x),float(p.y))){command(h.id);return;}if(!finishInline(true))return;for(auto& h:hits)if(h.box.Contains(float(p.x),float(p.y))){if(showDrawingToolOptions(h.id,{h.box.GetRight(),h.box.Y}))return;if(!beginToolHold(h.id,p))command(h.id);return;}if(!canvas(p))return;SetFocus(win);if(canvas(p)){
+void cancel(){previewCopy.reset();resetBondAngle();alignment={};cancelToolHold();cancelStageCopy();mechanismConnecting=mechanismConnectionDrag=false;connectionEdge=-1;selectedCycleOwner=0;selectedCycleArrow=-1;snapPlot=0;snapStart.reset();pendingEnergyGap.reset();if(dragging){doc=dragBefore;if(rotationDrag||!dragSelection.empty())selection=dragSelection;}rotationDrag.reset();dragSelection.clear();energyDrag.reset();stageArrowDrag.reset();drawing=dragging=boxing=panning=rightPanning=false;curveHandle=-1;annotationDrag=0;crossingDrag.reset();gapDrag.reset();plotLevelDrag.reset();plotAxisDrag.reset();stagePositionDrag.reset();ReleaseCapture();redraw();}
+void mouseDown(Vec p){
+    if(previewCopy&&canvas(p)){
+        down=mouse=p;
+        dragBefore=doc;
+        dragSelection=selection;
+        previewCopy->held=dragging=true;
+        SetCapture(win);
+        return;
+    }
+    previewCopy.reset();
+    alignment={};hideTooltip();for(auto& h:hits)if((h.id==150||h.id==156)&&h.box.Contains(float(p.x),float(p.y))){command(h.id);return;}if(!finishInline(true))return;for(auto& h:hits)if(h.box.Contains(float(p.x),float(p.y))){if(showDrawingToolOptions(h.id,{h.box.GetRight(),h.box.Y}))return;if(!beginToolHold(h.id,p))command(h.id);return;}if(!canvas(p))return;SetFocus(win);if(canvas(p)){
     const Vec at=world(p);int hit=atomHit(at);if(!hit)hit=doc.bondAt(at,5/zoom);if(!hit)hit=objectAt(at);
     if(plot(hit)){sidebarPage=1;showLayers=false;}
     else if(reaction(hit)){sidebarPage=0;showLayers=false;}
@@ -644,7 +849,14 @@ static void finishErase(Vec p){
     }
     redraw();
 }
-void mouseUp(Vec p){if(finishToolHold(p))return;if(tool==Erase&&boxing){finishErase(p);return;}if(mechanismConnectionDrag){finishMechanismConnection(p);return;}if(rightPanning)return;if(panning){panning=false;ReleaseCapture();redraw();return;}if(dragging&&energyDrag){dragging=false;if((p-down).length()>2)dropEnergy(world(p));energyDrag.reset();stageArrowDrag.reset();ReleaseCapture();redraw();return;}if(dragging){mouse=p;updateDrag();crossingDrag.reset();gapDrag.reset();
+void mouseUp(Vec p){
+    if(previewCopy&&previewCopy->held){
+        mouse=p;
+        updateDrag();
+        confirmDuplicate();
+        return;
+    }
+    if(finishToolHold(p))return;if(tool==Erase&&boxing){finishErase(p);return;}if(mechanismConnectionDrag){finishMechanismConnection(p);return;}if(rightPanning)return;if(panning){panning=false;ReleaseCapture();redraw();return;}if(dragging&&energyDrag){dragging=false;if((p-down).length()>2)dropEnergy(world(p));energyDrag.reset();stageArrowDrag.reset();ReleaseCapture();redraw();return;}if(dragging){mouse=p;updateDrag();crossingDrag.reset();gapDrag.reset();
  if(plotLevelDrag&&!plotLevelDrag->horizontal&&moved){
     auto* graph=plot(plotLevelDrag->owner);
     for(const auto& original:dragBefore.plots)if(original.id==graph->id){graph->yMin=original.yMin;graph->yMax=original.yMax;break;}

@@ -101,6 +101,13 @@ std::vector<int> transformStructures(Document& d,const std::vector<int>& selecti
     return {ids.begin(),ids.end()};
 }
 bool alignObjects(Document& d,const std::vector<int>& selection,AlignMode mode){
+    const bool line=mode==AlignMode::Row||mode==AlignMode::Column;
+    bool centered=false;
+    if(line){
+        const bool row=mode==AlignMode::Row;
+        centered=alignObjects(d,selection,row?AlignMode::MiddleY:AlignMode::CenterX);
+        mode=row?AlignMode::DistributeHorizontal:AlignMode::DistributeVertical;
+    }
     // A connected molecule, integral group, reaction or graph is one rigid part.
     std::vector<std::set<int>> units;
     for(int selected:selection){
@@ -121,9 +128,14 @@ bool alignObjects(Document& d,const std::vector<int>& selection,AlignMode mode){
     auto size=[&](const Part& p){return horizontal?p.box.w:p.box.h;};
     double first=1e20,last=-1e20,total=0;for(auto& p:parts){first=std::min(first,low(p));last=std::max(last,low(p)+size(p));total+=size(p);}
     bool distribute=mode==AlignMode::DistributeHorizontal||mode==AlignMode::DistributeVertical;
-    if(distribute&&parts.size()<3)return false;
+    if(distribute&&!line&&parts.size()<3)return false;
     if(distribute)std::stable_sort(parts.begin(),parts.end(),[&](const Part& a,const Part& b){return low(a)+size(a)/2<low(b)+size(b)/2;});
     double next=first,gap=distribute?(last-first-total)/(parts.size()-1):0;bool changed=false;
+    if(line&&gap<=0){
+        gap=d.style.bondLength;
+        next=(first+last-total-gap*(parts.size()-1))/2;
+    }
+    changed=centered;
     for(auto& p:parts){double delta=0;
         if(distribute){delta=next-low(p);next+=size(p)+gap;}
         else if(mode==AlignMode::Left||mode==AlignMode::Top)delta=first-low(p);

@@ -3,6 +3,9 @@
 #include "win_editor.h"
 
 namespace yd::editor {
+void matchArrow(Object& o,int handle);
+void repeatDuplicate();
+bool duplicateKey(int key);
 
 int bondGuideHit(Vec at,double pickRadius);
 bool scrollBondAngle(Vec at,int delta);

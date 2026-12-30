@@ -294,7 +294,7 @@ void command(int id){
  }
  if(id==204){toggleStereoBondTool();return;}
  if(id==198||id==199){groupSelected(id==199);return;}
- if(id>=190&&id<=197){alignSelection(id);return;}
+ if((id>=190&&id<=197)||id==498||id==499){alignSelection(id);return;}
  if(id==110||id==125||id==126||(id>=160&&id<=165))repeatAction=[id](){command(id);};
  if(id==includeMechanismCommand){includeSelectedMechanism();return;}
   if(id==mechanismManagerCommand){if(!reaction(primary()))throw std::runtime_error("관리할 메커니즘을 선택하세요.");editReaction(primary());return;}

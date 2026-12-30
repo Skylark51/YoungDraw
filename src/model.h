@@ -288,7 +288,7 @@ std::vector<int> scaleStructures(Document& d,const std::vector<int>& selection,d
 // Positive angles turn clockwise. By default molecules remain rigid; false
 // limits rotation to selected atoms, bond endpoints and explicitly selected groups.
 std::vector<int> transformStructures(Document& d,const std::vector<int>& selection,double degrees,bool flipX=false,bool flipY=false,Vec* pivot=nullptr,bool wholeMolecules=true);
-enum class AlignMode { Left, CenterX, Right, Top, MiddleY, Bottom, DistributeHorizontal, DistributeVertical };
+enum class AlignMode { Left, CenterX, Right, Top, MiddleY, Bottom, DistributeHorizontal, DistributeVertical, Row, Column };
 bool alignObjects(Document& d,const std::vector<int>& selection,AlignMode mode);
 bool toggleAromaticDisplay(Document& d,const std::vector<int>& selection);
 Document demo();
