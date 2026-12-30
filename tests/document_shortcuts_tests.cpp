@@ -24,7 +24,7 @@ static void CALLBACK cancelCleanup(HWND owner,UINT,UINT_PTR timer,DWORD){
     auto form=FindWindowExW(nullptr,nullptr,L"YoungDrawForm",L"구조 정리 · 미리보기");
     if(!form||GetWindow(form,GW_OWNER)!=owner)return;
     KillTimer(owner,timer);
-    cleanupSeen=true;
+    cleanupSeen=SendDlgItemMessageW(form,100,CB_GETCURSEL,0,0)==2;
     PostMessageW(form,WM_COMMAND,IDCANCEL,0);
 }
 static int closeAnswer=IDNO;
@@ -129,7 +129,7 @@ int main(){
             SetTimer(hwnd,987,10,cancelCleanup);
             shortcut(hwnd,'K',true);
             KillTimer(hwnd,987);
-            check(cleanupSeen&&!duplicateKey(VK_SHIFT)&&toNative(doc)==initial,"Ctrl+Shift+K opens even when empty, boxing or duplicating and Cancel restores document");
+            check(cleanupSeen&&!duplicateKey(VK_SHIFT)&&toNative(doc)==initial,"Ctrl+Shift+K defaults to 2D bond and ring cleanup and Cancel restores document");
         }
         {
             doc={};history.clear();tool=Text;

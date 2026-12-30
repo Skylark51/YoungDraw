@@ -350,7 +350,7 @@ void clean(){
         draw(revised,float(box.left)+width,title+L" · 이동 "+std::to_wstring(movedAtoms)+L"개");
     };
     auto result=ui::form(win,L"구조 정리 · 미리보기",{
-        {L"정리 방식","0",false,{L"권장 · 일치하는 고리 기준 그림 + 2D 정리",L"원본 형태·방향 우선 / 크기 맞춤",L"2D 결합·고리 정리"}},
+        {L"정리 방식","2",false,{L"권장 · 일치하는 고리 기준 그림 + 2D 정리",L"원본 형태·방향 우선 / 크기 맞춤",L"2D 결합·고리 정리"}},
         {L"추가 회전 (도, +: 시계방향)","0"},{L"배율 (%)","100"},{L"반전","0",false,{L"없음",L"좌우",L"상하"}},
         {L"정리 범위",chosen.empty()?"1":"0",false,{L"선택한 부분만 · 연결 경계와 나머지 원자 고정",L"선택한 부분이 속한 분자 전체"}}
     },update,{},drawComparison);
