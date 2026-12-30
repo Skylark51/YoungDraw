@@ -26,6 +26,16 @@
 namespace yd::editor {
 
 LRESULT CALLBACK proc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){try{switch(msg){
+case WM_ACTIVATE:
+    if(LOWORD(wp)==WA_INACTIVE)UnregisterHotKey(hwnd,110);
+    else RegisterHotKey(hwnd,110,MOD_CONTROL|MOD_SHIFT|MOD_NOREPEAT,'K');
+    break;
+case WM_HOTKEY:
+    if(wp==110&&GetForegroundWindow()==hwnd&&IsWindowEnabled(hwnd)){
+        openCleanupShortcut();
+        return 0;
+    }
+    break;
  case WM_CREATE:
     win=hwnd;appearance::load();appearance::titlebar(hwnd);createTooltip();menuBar(hwnd);createDocumentTabs();title();
     if(!isolatedStructureEditing)DragAcceptFiles(hwnd,TRUE);

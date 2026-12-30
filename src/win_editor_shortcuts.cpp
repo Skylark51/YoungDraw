@@ -287,11 +287,14 @@ void searchCommands(){
     for(const auto& e:available)entries.push_back({e.title,e.detail});
     if(auto selected=ui::search(win,L"명령 검색 · Ctrl+Shift+F",entries,L"실행",true))command(available.at(*selected).id);
 }
-void key(WPARAM k){
-    if(k=='K'&&(GetKeyState(VK_CONTROL)&0x8000)&&(GetKeyState(VK_SHIFT)&0x8000)&&!(GetKeyState(VK_MENU)&0x8000)){
+void openCleanupShortcut(){
         duplicateKey(VK_ESCAPE);
         if(stageCopyOwner||mechanismConnectionDrag||mechanismConnecting||snapPlot||dragging||drawing||boxing||panning)cancel();
         command(110);
+}
+void key(WPARAM k){
+    if(k=='K'&&(GetKeyState(VK_CONTROL)&0x8000)&&(GetKeyState(VK_SHIFT)&0x8000)&&!(GetKeyState(VK_MENU)&0x8000)){
+        openCleanupShortcut();
         return;
     }
     if(duplicateKey(k))return;

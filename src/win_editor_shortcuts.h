@@ -9,6 +9,7 @@ void hotkey(char c);
 bool adjustSelectedStrokeWidths(bool increase);
 void alignSelection(int id);
 void key(WPARAM k);
+void openCleanupShortcut();
 void firstUseGuide(int id);
 void shortcutSettings();
 void showHelp();
