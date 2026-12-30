@@ -19,51 +19,112 @@ void text(Graphics& g,const std::wstring& s,float x,float y,float size,Color c,b
 void fill(Graphics& g,RectF r,Color c){SolidBrush b(c);g.FillRectangle(&b,r);}
 void rule(Graphics& g,float x,float y,float z,float w,Color c){Pen p(c,1);g.DrawLine(&p,x,y,z,w);}
 void icon(Graphics& g,int id,RectF box,Color color){
-    auto st=g.Save();float unit=std::min(box.Width,box.Height)/48;g.TranslateTransform(box.X+box.Width/2,box.Y+box.Height/2);g.ScaleTransform(unit,unit);Pen pen(color,1.9f);pen.SetStartCap(LineCapRound);pen.SetEndCap(LineCapRound);SolidBrush brush(color);
+    const float unit=std::min(box.Width,box.Height)/48.f;
+    if(unit<=0)return;
+    const auto st=g.Save();
+    g.TranslateTransform(box.X+box.Width/2,box.Y+box.Height/2);
+    g.ScaleTransform(unit,unit);
+    // Preserve small-icon contrast, then scale strokes with the vector geometry.
+    const float strokePixels=std::max(1.5f,3.f*unit);
+    Pen pen(color,strokePixels/unit);
+    // GDI+ 1.0 headers omit the 8x8 mode exposed by newer runtimes.
+    constexpr auto smooth8x8=static_cast<SmoothingMode>(5);
+    if(g.SetSmoothingMode(smooth8x8)!=Ok)g.SetSmoothingMode(SmoothingModeAntiAlias);
+    g.SetPixelOffsetMode(PixelOffsetModeHalf);
+    g.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
+    const auto& theme=appearance::palette();
+    const Color detail=color.GetValue()==theme.onAccent.GetValue()?color:theme.accent;
+    Pen accentPen(detail,strokePixels/unit);
+    for(auto* stroke:{&pen,&accentPen}){
+        stroke->SetStartCap(LineCapRound);
+        stroke->SetEndCap(LineCapRound);
+        stroke->SetLineJoin(LineJoinRound);
+    }
+    SolidBrush brush(color),accentBrush(detail);
+    auto accentLine=[&](float x,float y,float a,float b){g.DrawLine(&accentPen,x,y,a,b);};
     auto line=[&](float x,float y,float a,float b){g.DrawLine(&pen,x,y,a,b);};
-    auto ring=[&](int n,bool benzene){std::vector<PointF> p;for(int i=0;i<n;i++){double a=-pi/2+pi/n+(benzene?pi/2:0)+2*pi*i/n;p.push_back({float(17*std::cos(a)),float(17*std::sin(a))});}g.DrawPolygon(&pen,p.data(),n);if(benzene)for(int i=0;i<6;i+=2)line(p[i].X*.72f,p[i].Y*.72f,p[(i+1)%6].X*.72f,p[(i+1)%6].Y*.72f);};
-    auto arrow=[&](){line(-20,0,19,0);line(19,0,12,-5);line(19,0,12,5);};
+    auto ring=[&](int n,bool benzene){std::vector<PointF> p;for(int i=0;i<n;i++){double a=-pi/2+pi/n+(benzene?pi/2:0)+2*pi*i/n;p.push_back({float(17*std::cos(a)),float(17*std::sin(a))});}g.DrawPolygon(&pen,p.data(),n);if(benzene)for(int i=0;i<6;i+=2)accentLine(p[i].X*.56f,p[i].Y*.56f,p[(i+1)%6].X*.56f,p[(i+1)%6].Y*.56f);};
+    auto arrow=[&](){line(-20,0,19,0);accentLine(19,0,10,-8);accentLine(19,0,10,8);};
     switch(id){
-    case 100:g.DrawRectangle(&pen,-15.f,-20.f,30.f,40.f);line(3,-20,15,-8);line(3,-20,3,-8);line(3,-8,15,-8);break;
-    case 185:case 101:{PointF folder[]={{-22,-10},{-5,-10},{0,-17},{18,-17},{18,15},{-22,15}};g.DrawPolygon(&pen,folder,6);line(-18,17,-11,-2);line(-11,-2,23,-2);line(23,-2,18,17);if(id==185){line(-9,5,8,5);line(-9,10,8,10);}break;}
+    case 100:{
+        PointF page[]={{-14,-19},{4,-19},{14,-9},{14,19},{-14,19}};
+        g.DrawPolygon(&pen,page,5);line(4,-19,4,-9);line(4,-9,14,-9);
+        accentLine(-7,4,7,4);accentLine(0,-3,0,11);break;}
+    case 185:case 101:{
+        PointF folder[]={{-19,15},{-19,-15},{-6,-15},{-1,-10},{15,-10},{15,-4}};
+        g.DrawLines(&pen,folder,6);line(-19,15,14,15);line(14,15,20,-4);
+        accentLine(-19,15,-13,-4);accentLine(-13,-4,20,-4);
+        if(id==185){line(-8,3,9,3);line(-8,9,5,9);}break;}
     case molecularAnnotationsCommand:
-        line(-17,7,2,17);line(2,17,18,8);
-        g.FillEllipse(&brush,-21.f,3.f,8.f,8.f);
-        g.FillEllipse(&brush,14.f,4.f,8.f,8.f);
-        line(-13,-8,13,-8);line(-13,-13,-13,-3);line(13,-13,13,-3);break;
+        line(-16,5,0,15);line(0,15,16,5);
+        for(int x:{-16,16})g.FillEllipse(&brush,x-3,2,6,6);
+        accentLine(-16,-10,16,-10);for(int x:{-16,16})accentLine(x,-15,x,-5);break;
     case copyPngCommand:
-        g.DrawRectangle(&pen,-18.f,-19.f,29.f,33.f);g.DrawRectangle(&pen,-9.f,-11.f,29.f,33.f);
-        g.DrawEllipse(&pen,8.f,-6.f,6.f,6.f);line(-5,15,2,4);line(2,4,9,12);line(9,12,13,8);line(13,8,18,15);break;
-    case 184:g.DrawEllipse(&pen,-19.f,-19.f,38.f,38.f);for(int i=0;i<3;++i){SolidBrush dot(i==0?Color(255,207,115,101):i==1?Color(255,99,154,177):Color(255,207,179,102));g.FillEllipse(&dot,float(-12+i*9),-9.f,6.f,6.f);}line(-7,11,5,11);break;
-    case 102:g.DrawRectangle(&pen,-19.f,-20.f,38.f,40.f);g.DrawRectangle(&pen,-11.f,-20.f,22.f,14.f);g.DrawRectangle(&pen,-12.f,3.f,24.f,17.f);line(5,-17,5,-9);break;
-    case 104:case 105:{auto mirror=g.Save();if(id==105)g.ScaleTransform(-1.f,1.f);g.DrawBezier(&pen,PointF(-18,-6),PointF(18,-23),PointF(26,4),PointF(9,17));line(-18,-6,-16,-19);line(-18,-6,-4,-4);g.Restore(mirror);break;}
-    case 107:g.DrawEllipse(&pen,-20.f,-20.f,29.f,29.f);line(5,5,22,22);line(-14,-6,2,-6);line(-6,-14,-6,2);break;
-    case 125:for(int i=0;i<3;i++){float y=-15.f+i*15;g.DrawRectangle(&pen,-13.f,y-4,27.f,8.f);}line(-22,-22,-22,22);line(-26,-22,-18,-22);line(-26,22,-18,22);break;
-    case 160:case 161:{auto rotation=g.Save();if(id==161)g.RotateTransform(90);pen.SetDashStyle(DashStyleDash);line(0,-23,0,23);pen.SetDashStyle(DashStyleSolid);PointF a[]={{-19,-14},{-6,0},{-19,14}},b[]={{19,-14},{6,0},{19,14}};g.DrawPolygon(&pen,a,3);g.DrawPolygon(&pen,b,3);g.Restore(rotation);break;}
+        line(-19,10,-19,-18);line(-19,-18,10,-18);line(10,-18,10,-10);line(-19,10,-10,10);
+        g.DrawRectangle(&pen,-10,-10,29,28);g.FillEllipse(&accentBrush,8,-6,6,6);
+        line(-10,12,0,2);line(0,2,8,10);line(8,10,13,5);line(13,5,19,11);break;
+    case 184:
+        g.DrawEllipse(&pen,-19,-19,38,38);
+        for(int x:{-10,0,10})g.FillEllipse(&accentBrush,x-3,-9,6,6);
+        line(-6,10,6,10);break;
+    case 102:{
+        PointF disk[]={{-18,-18},{10,-18},{18,-10},{18,18},{-18,18}};
+        g.DrawPolygon(&pen,disk,5);g.DrawRectangle(&pen,-10,-18,17,12);
+        g.DrawRectangle(&pen,-11,3,22,15);accentLine(-5,10,5,10);break;}
+    case 104:case 105:{
+        auto mirror=g.Save();if(id==105)g.ScaleTransform(-1.f,1.f);
+        g.DrawArc(&pen,-18,-12,36,36,205,155);
+        accentLine(-16,-2,-18,-14);accentLine(-16,-2,-5,-5);g.Restore(mirror);break;}
+    case 107:
+        g.DrawEllipse(&pen,-19,-19,28,28);line(5,5,18,18);
+        accentLine(-12,-5,2,-5);accentLine(-5,-12,-5,2);break;
+    case 125:
+        for(int y:{-13,0,13})g.DrawRectangle(&pen,-8,y-3,26,6);
+        accentLine(-16,-16,-16,16);for(int y:{-16,16})accentLine(-19,y,-13,y);break;
+    case 160:case 161:{
+        auto rotation=g.Save();if(id==161)g.RotateTransform(90);
+        for(int y=-18;y<18;y+=10)line(0,y,0,y+6);
+        PointF a[]={{-18,-14},{-6,0},{-18,14}},b[]={{18,-14},{6,0},{18,14}};
+        g.DrawPolygon(&pen,a,3);g.DrawPolygon(&accentPen,b,3);g.Restore(rotation);break;}
     case 162:case 163:case 164:case rotateToolCommand:{
         // Screen y grows downwards: positive sweep is clockwise.
-        const double start=-55*pi/180,sweep=(id==162?-280.:280.)*pi/180;
-        g.DrawArc(&pen,-17.f,-17.f,34.f,34.f,float(start*180/pi),float(sweep*180/pi));
+        const double start=id==162?-135*pi/180:-45*pi/180,sweep=(id==162?-280.:280.)*pi/180;
+        g.DrawArc(&pen,-15.f,-15.f,30.f,30.f,float(start*180/pi),float(sweep*180/pi));
         double end=start+sweep,direction=sweep>0?1.:-1.;
-        Vec tip{17*std::cos(end),17*std::sin(end)},tangent{-std::sin(end)*direction,std::cos(end)*direction},normal{-tangent.y,tangent.x};
-        PointF head[]={{float(tip.x),float(tip.y)},{float(tip.x-tangent.x*9+normal.x*4.5),float(tip.y-tangent.y*9+normal.y*4.5)},{float(tip.x-tangent.x*9-normal.x*4.5),float(tip.y-tangent.y*9-normal.y*4.5)}};
-        g.FillPolygon(&brush,head,3);
+        Vec tip{15*std::cos(end),15*std::sin(end)},tangent{-std::sin(end)*direction,std::cos(end)*direction},normal{-tangent.y,tangent.x};
+        PointF head[]={{float(tip.x),float(tip.y)},{float(tip.x-tangent.x*7+normal.x*3.5),float(tip.y-tangent.y*7+normal.y*3.5)},{float(tip.x-tangent.x*7-normal.x*3.5),float(tip.y-tangent.y*7-normal.y*3.5)}};
+        g.FillPolygon(&accentBrush,head,3);
         if(id==164){line(-5,6,9,6);line(-5,6,3,-7);g.DrawArc(&pen,-1.f,-2.f,10.f,10.f,-60.f,60.f);}
         else if(id==rotateToolCommand){line(-5,0,5,0);line(0,-5,0,5);}
-        else {line(-7,5,-7,-5);line(-7,-5,5,-5);}
         break;}
-    case 170:for(int i=0;i<3;i++)for(int j=0;j<3;j++)g.DrawRectangle(&pen,-20.f+i*15,-20.f+j*15,10.f,10.f);break;
-    case 171:ring(5,false);line(0,-17,0,-25);line(-16,5,-24,8);break;
-    case 172:ring(6,false);g.FillEllipse(&brush,-4.f,-4.f,8.f,8.f);for(int i=0;i<6;i++){double a=i*pi/3;line(0,0,float(17*std::cos(a)),float(17*std::sin(a)));}break;
-    case 173:line(-23,8,-11,-7);line(-11,-7,2,8);line(2,8,15,-7);g.DrawEllipse(&pen,14.f,-13.f,11.f,11.f);break;
-    case 174:line(-7,-22,-7,-5);line(7,-22,7,-5);line(-11,-22,11,-22);line(-7,-5,-20,19);line(7,-5,20,19);line(-20,19,20,19);line(-14,8,14,8);break;
+    case 170:
+        for(int x:{-18,-4,10})for(int y:{-18,-4,10})
+            if(x==-4&&y==-4)g.FillRectangle(&accentBrush,x,y,8,8);
+            else g.DrawRectangle(&pen,x,y,8,8);
+        break;
+    case 171:{
+        PointF ringPoints[]={{0,-10},{13,0},{8,15},{-8,15},{-13,0}};
+        g.DrawPolygon(&pen,ringPoints,5);accentLine(0,-10,0,-19);accentLine(-13,0,-19,-4);break;}
+    case 172:
+        ring(6,false);for(int i=0;i<6;i++)line(0,0,float(17*std::cos(i*pi/3)),float(17*std::sin(i*pi/3)));
+        g.FillEllipse(&accentBrush,-5,-5,10,10);break;
+    case 173:
+        line(-19,9,-9,-4);line(-9,-4,1,9);line(1,9,11,-4);
+        g.DrawEllipse(&accentPen,9,-13,10,10);break;
+    case 174:
+        line(-10,-18,10,-18);for(int d:{-1,1}){line(d*6,-18,d*6,-5);line(d*6,-5,d*18,17);}
+        line(-18,17,18,17);accentLine(-12,6,12,6);g.FillEllipse(&accentBrush,-4,-3,5,5);break;
     case 200:{PointF p[]={{-10,-19},{-10,17},{-2,8},{6,21},{12,17},{4,4},{16,3}};g.FillPolygon(&brush,p,7);break;}
-    case atomToolCommand:text(g,L"C",-12,-19,30,color,true);line(12,9,22,9);line(17,4,17,14);break;
-    case 201:for(int count=1;count<=3;++count){const float center=(count-2)*18.f;for(int i=0;i<count;++i){const float offset=(i-(count-1)*.5f)*4;line(center-5+offset,12,center+5+offset,-12);}}break;
+    case atomToolCommand:g.DrawArc(&pen,-14.f,-17.f,30.f,34.f,42.f,276.f);break;
+    case 201:
+        line(-20,13,-14,-13);
+        for(float x:{-9.f,-3.f})accentLine(x-3,13,x+3,-13);
+        for(float x:{6.f,12.f,18.f})line(x-3,13,x+3,-13);
+        break;
     case 202:line(-20,6,18,-15);line(-17,14,21,-7);break;
     case 203:for(int i=-1;i<=1;i++)line(-20,9+i*6.f,20,-13+i*6.f);break;
     case 204:{PointF p[]={{-19,10},{15,-18},{23,-4}};g.FillPolygon(&brush,p,3);break;}
-    case 205:for(int i=0;i<=7;i++){float t=i/7.f,x=-19+38*t,y=10-20*t;line(x-4*t,y-7*t,x+4*t,y+7*t);}break;
+    case 205:for(int i=0;i<=5;i++){float t=i/5.f,x=-19+38*t,y=10-20*t;line(x-4*t,y-7*t,x+4*t,y+7*t);}break;
     case 206:ring(5,false);break;
     case 207:
         if(selectedRingTemplate==RingTemplate::Chair){
@@ -77,78 +138,139 @@ void icon(Graphics& g,int id,RectF box,Color color){
         const int head=id==210?reactionArrowHead:id==irreversibleArrowCommand?1:id-equilibriumArrowCommand+4;
         if(head==1){arrow();break;}
         const float upper=head==6?12.f:21.f,lower=head==5?12.f:21.f;
-        line(-upper,-6,upper,-6);line(upper,-6,upper-7,-12);
-        line(lower,6,-lower,6);line(-lower,6,-lower+7,12);break;}
+        line(-upper,-6,upper,-6);accentLine(upper,-6,upper-7,-12);
+        line(lower,6,-lower,6);accentLine(-lower,6,-lower+7,12);break;}
     case 177:case 178:case lockMechanismLayerCommand:
-        g.DrawRectangle(&pen,-13.f,-2.f,26.f,22.f);g.DrawArc(&pen,-9.f,-20.f,18.f,24.f,180.f,180.f);line(0,5,0,12);break;
+        g.DrawRectangle(&pen,-13.f,-2.f,26.f,22.f);g.DrawArc(&pen,-9.f,-20.f,18.f,24.f,180.f,180.f);accentLine(0,5,0,12);break;
     case imageVisibilityCommand:case graphVisibilityCommand:
         g.DrawEllipse(&pen,-23.f,-12.f,46.f,24.f);g.FillEllipse(&brush,-5.f,-5.f,10.f,10.f);break;
     case delocalizedBondOptionCommand:case partialTripleBondOptionCommand:
         line(-22,-7,22,-7);if(id==partialTripleBondOptionCommand)line(-22,0,22,0);pen.SetDashStyle(DashStyleDash);line(-22,9,22,9);break;
-    case 211:case 212:g.DrawBezier(&pen,PointF(-21,13),PointF(-16,-23),PointF(16,-23),PointF(21,9));line(21,9,11,4);if(id==211)line(21,9,23,-2);break;
-    case 213:{FontFamily ff(L"Arial");Font f(&ff,35,FontStyleBold,UnitPixel);g.DrawString(L"A",-1,&f,PointF(-16,-24),&brush);line(16,-17,16,19);break;}
-    case 214:g.DrawRectangle(&pen,-21.f,-17.f,42.f,34.f);g.DrawEllipse(&pen,7.f,-11.f,7.f,7.f);line(-18,12,-5,-5);line(-5,-5,5,8);line(5,8,12,2);line(12,2,20,12);break;
+    case 211:case 212:
+        g.DrawBezier(&pen,PointF(-11,6),PointF(-5,-20),PointF(15,-20),PointF(19,9));
+        accentLine(19,9,9,3);
+        if(id==211){
+            accentLine(19,9,21,-3);
+            for(float y:{3.f,12.f})g.FillEllipse(&accentBrush,-22.f,y,6.f,6.f);
+        }else g.FillEllipse(&accentBrush,-22.f,7.5f,6.f,6.f);
+        break;
+    case 213:{
+        FontFamily ff(L"Arial");Font f(&ff,32,FontStyleRegular,UnitPixel);
+        StringFormat fmt;fmt.SetAlignment(StringAlignmentCenter);fmt.SetLineAlignment(StringAlignmentCenter);
+        g.DrawString(L"Aa",-1,&f,PointF(0,0),&fmt,&brush);break;}
+    case 214:g.DrawRectangle(&pen,-21.f,-17.f,42.f,34.f);g.FillEllipse(&accentBrush,6.f,-12.f,9.f,9.f);line(-18,12,-5,-5);line(-5,-5,5,8);line(5,8,12,2);line(12,2,20,12);break;
     case 4305:g.DrawRectangle(&pen,-23.f,-22.f,46.f,44.f);ring(6,false);break;
-    case dottedBondCommand:line(-23,0,-17,0);line(17,0,23,0);[[fallthrough]];
+    case dottedBondCommand:
+        line(-21,0,-14,0);line(14,0,21,0);
+        for(float x:{-7.f,0.f,7.f})g.FillEllipse(&accentBrush,x-2,-2.f,4.f,4.f);
+        break;
     case interactionToolCommand:for(int i=-2;i<=2;i++)g.FillEllipse(&brush,float(i*9-2),-2.f,4.f,4.f);break;
     case 215:line(-22,0,22,0);break;
-    case 216:arrow();line(-20,0,-13,-5);line(-20,0,-13,5);break;
+    case 216:arrow();accentLine(-20,0,-13,-5);accentLine(-20,0,-13,5);break;
     case 217:if(partialTripleBond){line(-20,-4,18,-25);}line(-20,5,18,-16);pen.SetDashStyle(DashStyleDash);line(-16,14,22,-7);break;
     case 218:{GraphicsPath positive,negative;
-        positive.AddBezier(0.f,0.f,-16.f,-23.f,-27.f,-12.f,-20.f,0.f);positive.AddBezier(-20.f,0.f,-27.f,12.f,-16.f,23.f,0.f,0.f);positive.CloseFigure();g.FillPath(&brush,&positive);
+        positive.AddBezier(0.f,0.f,-16.f,-23.f,-27.f,-12.f,-20.f,0.f);positive.AddBezier(-20.f,0.f,-27.f,12.f,-16.f,23.f,0.f,0.f);positive.CloseFigure();g.FillPath(&accentBrush,&positive);
         negative.AddBezier(0.f,0.f,16.f,-23.f,27.f,-12.f,20.f,0.f);negative.AddBezier(20.f,0.f,27.f,12.f,16.f,23.f,0.f,0.f);negative.CloseFigure();g.DrawPath(&pen,&negative);break;}
     case 127:case 137:case 219:g.DrawEllipse(&pen,-12.f,-12.f,24.f,24.f);g.DrawEllipse(&pen,-4.f,-4.f,8.f,8.f);for(int i=0;i<8;i++){double a=i*pi/4;line(float(13*std::cos(a)),float(13*std::sin(a)),float(20*std::cos(a)),float(20*std::sin(a)));}break;
     case plotLegendCommand:for(int y:{-14,0,14}){line(-21,y,-7,y);line(0,y,20,y);}break;
     case 240:case 241:case plotFontCommand:{FontFamily ff(L"Arial");Font f(&ff,26,FontStyleBold,UnitPixel);g.DrawString(L"Aa",-1,&f,PointF(-20,-18),&brush);line(-19,18,20,18);break;}
-    case 242:case 243:line(-19,19,21,19);line(-19,19,-19,-21);pen.SetWidth(4);if(id==242)line(-19,19,21,19);else line(-19,19,-19,-21);break;
-    case 244:pen.SetWidth(3.5f);g.DrawBezier(&pen,PointF(-22,10),PointF(-8,-24),PointF(7,24),PointF(22,-13));break;
-    case 245:ring(6,false);pen.SetWidth(4);line(-15,12,15,-12);break;
+    case 242:case 243:line(-19,19,21,19);line(-19,19,-19,-21);if(id==242)accentLine(-19,19,21,19);else accentLine(-19,19,-19,-21);break;
+    case 244:g.DrawBezier(&accentPen,PointF(-22,10),PointF(-8,-24),PointF(7,24),PointF(22,-13));break;
+    case 245:ring(6,false);accentLine(-15,12,15,-12);break;
     case 246:line(15,-22,15,22);line(-18,-14,-18,14);line(-14,0,9,0);line(-14,0,-8,-4);line(9,0,3,4);break;
     case plotAxisLengthsCommand:line(-20,19,21,19);line(-20,19,-20,-21);line(-13,-13,17,-13);line(-13,-13,-7,-17);line(17,-13,11,-9);break;
     case plotWaveWidthCommand:case plotWaveGapCommand:if(id==plotWaveWidthCommand)pen.SetWidth(3);for(float dx:{-5.f,5.f}){g.DrawBezier(&pen,PointF(dx-4,-20),PointF(dx-4,-5),PointF(dx+4,-5),PointF(dx+4,0));g.DrawBezier(&pen,PointF(dx+4,0),PointF(dx+4,5),PointF(dx-4,5),PointF(dx-4,20));}break;
     case 131:
-        g.DrawRectangle(&pen,-19.f,-16.f,38.f,32.f);
-        line(-19,-5,19,-5);line(-19,6,19,6);line(-7,-5,-7,16);line(7,-5,7,16);break;
+        g.DrawRectangle(&pen,-18,-15,36,30);
+        line(-18,5,18,5);line(-6,-5,-6,15);line(6,-5,6,15);
+        accentLine(-18,-5,18,-5);accentLine(-13,-10,-4,-10);break;
     case energyGapStyleCommand:case addEnergyGapCommand:
-        line(-18,-16,18,-16);line(-18,16,18,16);line(4,-16,4,16);
-        line(4,-16,-1,-8);line(4,-16,9,-8);line(4,16,-1,8);line(4,16,9,8);break;
-    case plotAnnotationsCommand:
-        g.DrawRectangle(&pen,-18.f,-18.f,29.f,36.f);line(-12,-6,5,-6);line(-12,3,5,3);line(18,-19,18,-3);line(13,-13,23,-13);break;
-    case plotManagerCommand:case changePlotStyleCommand:case 130:line(-20,18,22,18);line(-20,18,-20,-19);g.DrawBezier(&pen,PointF(-17,11),PointF(-2,-27),PointF(7,20),PointF(20,-10));g.FillEllipse(&brush,-7.f,-5.f,5.f,5.f);break;
-    case spinMultiplicityPlotCommand:
-        line(-20,18,22,18);line(-20,18,-20,-19);
-        line(-15,-11,-6,-11);line(-2,-2,7,-2);line(11,9,20,9);break;
-    case 132:g.DrawBezier(&pen,PointF(-21,12),PointF(-9,-25),PointF(10,-18),PointF(21,11));line(-21,19,-4,-3);line(-4,-3,21,19);break;
-    case 133:line(-22,-10,22,-10);pen.SetDashStyle(DashStyleDash);line(-22,9,22,9);g.FillEllipse(&brush,-4.f,-14.f,8.f,8.f);break;
-    case 151:{
-        line(-21,-15,-5,-4);line(5,4,21,15);line(-21,15,-5,4);line(5,-4,21,-15);
-        PointF diamond[]={{0,-8},{8,0},{0,8},{-8,0}};g.DrawPolygon(&pen,diamond,4);break;}
-    case 110:line(-16,14,14,-16);for(int i=0;i<6;i++){double a=i*pi/3;line(float(11+7*std::cos(a)),float(-11+7*std::sin(a)),float(11+12*std::cos(a)),float(-11+12*std::sin(a)));}break;
-    case 111:case 112:case 113:g.DrawRectangle(&pen,-20.f,-16.f,35.f,34.f);ring(6,false);if(id==112){line(13,4,13,22);line(4,13,22,13);}break;
-    case mechanismManagerCommand:case includeMechanismCommand:case 120:arrow();g.DrawEllipse(&pen,-23.f,-18.f,10.f,10.f);g.DrawPolygon(&pen,std::vector<PointF>{{12,-15},{18,-22},{24,-15},{18,-8}}.data(),4);break;
-    case recognizeMechanismCommand:
-        for(float x:{-22.f,22.f})for(float y:{-19.f,19.f}){
-            line(x,y,x+(x<0?8:-8),y);line(x,y,x,y+(y<0?7:-7));
+        for(int s:{-1,1}){
+            line(-17,17*s,17,17*s);
+            accentLine(0,14*s,-5,8*s);accentLine(0,14*s,5,8*s);
         }
-        line(-10,0,10,0);line(10,0,5,-5);line(10,0,5,5);
-        g.DrawEllipse(&pen,-18.f,-3.f,6.f,6.f);g.DrawEllipse(&pen,12.f,-3.f,6.f,6.f);
+        accentLine(0,-14,0,14);break;
+    case plotAnnotationsCommand:
+        g.DrawRectangle(&pen,-17,-16,24,32);
+        line(-12,-7,0,-7);line(-12,0,0,0);line(-12,7,-5,7);
+        accentLine(14,-15,14,-5);accentLine(9,-10,19,-10);break;
+    case 130:case reactionProfilePlotCommand:
+        g.DrawBezier(&accentPen,-21,10,-9,10,-11,-17,0,-17);
+        g.DrawBezier(&accentPen,0,-17,11,-17,8,16,21,16);break;
+    case plotManagerCommand:case changePlotStyleCommand:
+        line(-18,-17,-18,17);line(-18,17,19,17);
+        g.DrawBezier(&pen,-14,10,-2,-20,5,19,18,-14);
+        g.FillEllipse(&accentBrush,-2.f,-2.5f,5.f,5.f);break;
+    case spinMultiplicityPlotCommand:
+        line(-18,-17,-18,17);line(-18,17,19,17);
+        for(int i=0;i<3;++i){
+            int x=-14+12*i,y=-7+9*i;
+            line(x,y,x+8,y);accentLine(x+4,y-2,x+4,y-11);accentLine(x+4,y-11,x+1,y-7);
+        }
         break;
-    case 182:arrow();g.DrawEllipse(&pen,-19.f,-19.f,10.f,10.f);g.DrawEllipse(&pen,9.f,9.f,10.f,10.f);break;
-    case 183:line(-19,-18,-19,18);line(-19,18,21,18);line(-15,9,-3,-9);line(-3,-9,7,3);line(7,3,19,-14);break;
-    case 169:line(-22,0,-5,0);line(-5,0,15,-15);line(-5,0,15,15);line(15,-15,6,-15);line(15,-15,15,-6);line(15,15,6,15);line(15,15,15,6);break;
+    case 132:
+        g.DrawBezier(&pen,-19,10,-11,-20,11,-20,19,10);
+        accentLine(-17,16,0,-4);accentLine(0,-4,17,16);break;
+    case 133:
+        line(-18,-9,18,-9);
+        for(int x=-18;x<18;x+=8)line(x,9,x+4,9);
+        g.FillEllipse(&accentBrush,-3,-12,6,6);break;
+    case 151:{
+        for(int s:{-1,1}){line(-18,13*s,-6,4*s);line(6,4*s,18,13*s);}
+        PointF diamond[]={{0,-8},{8,0},{0,8},{-8,0}};
+        g.DrawPolygon(&accentPen,diamond,4);break;}
+    case 110:
+        line(-17,17,6,-6);line(-12,12,-9,15);line(-9,15,9,-3);
+        accentLine(9,-19,9,-5);accentLine(2,-12,16,-12);
+        accentLine(-15,-13,-15,-5);accentLine(-19,-9,-11,-9);break;
+    case 111:case 112:case 113:{
+        g.DrawRectangle(&pen,-18,-17,29,32);
+        PointF hex[]={{-14,-2},{-9,-11},{1,-11},{6,-2},{1,7},{-9,7}};
+        g.DrawPolygon(&pen,hex,6);
+        if(id==112){accentLine(14,7,14,17);accentLine(9,12,19,12);}
+        else g.DrawEllipse(&accentPen,-9,-7,10,10);
+        break;}
+    case mechanismManagerCommand:case includeMechanismCommand:case 120:{
+        g.DrawEllipse(&pen,-19,-5,10,10);
+        PointF product[]={{14,-6},{19,0},{14,6},{9,0}};
+        g.DrawPolygon(&pen,product,4);
+        accentLine(-6,0,6,0);accentLine(6,0,2,-4);accentLine(6,0,2,4);break;}
+    case recognizeMechanismCommand:
+        for(int x:{-19,19})for(int y:{-16,16}){
+            accentLine(x,y,x+(x<0?7:-7),y);accentLine(x,y,x,y+(y<0?7:-7));
+        }
+        line(-7,0,7,0);line(7,0,3,-4);line(7,0,3,4);
+        g.DrawEllipse(&pen,-16,-3,6,6);g.DrawEllipse(&pen,10,-3,6,6);break;
+    case 182:
+        g.DrawEllipse(&pen,-19,-16,10,10);g.DrawEllipse(&pen,9,6,10,10);
+        accentLine(-7,-6,7,6);accentLine(7,6,0,6);accentLine(7,6,7,-1);break;
+    case 183:
+        line(-18,-17,-18,17);line(-18,17,19,17);
+        accentLine(-13,9,-3,-8);accentLine(-3,-8,7,3);accentLine(7,3,18,-14);break;
+    case 169:
+        line(-19,0,-5,0);
+        for(int s:{-1,1}){
+            line(-5,0,16,15*s);accentLine(16,15*s,8,15*s);accentLine(16,15*s,16,7*s);
+        }
+        g.FillEllipse(&accentBrush,-7,-2,4,4);break;
     case 143:case 144:
-        g.DrawRectangle(&pen,-18.f,-15.f,36.f,30.f);line(-8,0,8,0);
-        if(id==143)line(0,-8,0,8);
+        g.DrawRectangle(&pen,-18,-15,36,30);line(-18,-7,18,-7);
+        accentLine(-7,4,7,4);
+        if(id==143)accentLine(0,-3,0,11);
         break;
     case 145:case 147:
-        g.DrawEllipse(&pen,-23.f,-4.f,8.f,8.f);g.DrawEllipse(&pen,15.f,-4.f,8.f,8.f);
-        if(id==145){line(-15,0,15,0);line(15,0,8,-5);line(15,0,8,5);}
-        else{line(-15,0,-7,0);line(7,0,15,0);line(-5,-5,5,5);line(-5,5,5,-5);}
+        g.DrawEllipse(&pen,-19,-4,8,8);g.DrawEllipse(&pen,11,-4,8,8);
+        if(id==145){accentLine(-9,0,9,0);accentLine(9,0,3,-5);accentLine(9,0,3,5);}
+        else{line(-11,0,-7,0);line(7,0,11,0);accentLine(-4,-4,4,4);accentLine(-4,4,4,-4);}
         break;
     case 146:
-        g.DrawRectangle(&pen,-21.f,-15.f,17.f,26.f);g.DrawRectangle(&pen,4.f,-15.f,17.f,26.f);
-        line(-13,18,13,18);line(13,18,7,14);break;
-    case 149:arrow();line(-19,-15,19,-15);line(-19,-20,-19,-10);line(19,-20,19,-10);break;
+        for(int x:{-19,4}){
+            g.DrawRectangle(&pen,x,-16,15,23);line(x+4,-9,x+11,-9);line(x+4,-3,x+9,-3);
+        }
+        accentLine(-13,15,13,15);accentLine(13,15,8,11);accentLine(13,15,8,19);break;
+    case 149:
+        line(-18,7,18,7);line(18,7,10,0);line(18,7,10,14);
+        accentLine(-18,-11,18,-11);accentLine(-18,-16,-18,-6);accentLine(18,-16,18,-6);break;
     case 135:line(20,0,1,0);line(1,0,-18,-14);line(1,0,-18,14);
         line(-18,-14,-10,-13);line(-18,-14,-15,-7);line(-18,14,-10,13);line(-18,14,-15,7);break;
     case 4405:
@@ -182,7 +304,7 @@ void icon(Graphics& g,int id,RectF box,Color color){
         else{line(-12,9,-5,1);line(-5,1,3,7);line(3,7,12,-2);}
         break;}
     case 121:line(-15,17,16,-15);line(-15,17,-18,22);line(-18,22,-10,20);line(12,-18,19,-11);break;
-    case 122:arrow();line(0,-22,0,-8);line(-7,-15,7,-15);break;
+    case 122:arrow();accentLine(0,-22,0,-8);accentLine(-7,-15,7,-15);break;
     case 124:g.DrawRectangle(&pen,-18.f,-19.f,31.f,36.f);line(3,-19,13,-9);
         line(3,-19,3,-9);line(3,-9,13,-9);line(20,7,-7,7);line(-7,7,-1,1);line(-7,7,-1,13);break;
     case 123:g.DrawRectangle(&pen,-17.f,-16.f,30.f,35.f);g.DrawRectangle(&pen,-8.f,-21.f,14.f,8.f);line(-9,2,19,2);line(19,2,12,-4);line(19,2,12,8);break;
@@ -200,10 +322,10 @@ void icon(Graphics& g,int id,RectF box,Color color){
     }
     case selectedStrokeThinnerCommand:case selectedStrokeThickerCommand:{
         line(4,-15,22,-15);if(id==selectedStrokeThickerCommand)line(13,-24,13,-6);
-        pen.SetWidth(id==selectedStrokeThickerCommand?5.f:2.f);
+        pen.SetWidth(id==selectedStrokeThickerCommand?2.5f/unit:1.f/unit);
         line(-21,2,19,2);line(-21,17,19,17);break;
     }
-    case 150:{FontFamily ff(L"Arial");Font f(&ff,29,FontStyleBold,UnitPixel);g.DrawString(L"B",-1,&f,PointF(-19,-22),&brush);pen.SetWidth(4);line(-17,18,20,18);break;}
+    case 150:{FontFamily ff(L"Arial");Font f(&ff,29,FontStyleBold,UnitPixel);g.DrawString(L"B",-1,&f,PointF(-19,-22),&brush);accentLine(-17,18,20,18);break;}
     case 156:{line(-12,7,0,-20);line(0,-20,12,7);line(-8,-2,8,-2);
         const Color colors[]={Color(255,230,40,40),Color(255,35,90,225),Color(255,0,150,80)};
         for(int i=0;i<3;i++){SolidBrush swatch(colors[i]);g.FillRectangle(&swatch,-20.f+i*14,14.f,12.f,7.f);}break;}
